@@ -1,11 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ShieldCheck,
-  Mail,
-  Terminal,
-  BookOpen,
   Braces,
   AlertTriangle,
   CheckCircle2,
@@ -15,6 +13,7 @@ import {
   Play,
   Loader2,
   Box,
+  FileDown,
 } from "lucide-react";
 import {
   MOCK_IDENTITIES,
@@ -31,15 +30,16 @@ import { RiskGauge } from "@/components/RiskGauge";
 import {
   AccessTopologyFigure,
   SequenceIllustration,
-  PostureRadarFigure,
+  ContainmentChamber3D,
+  SafetyDimensions3D,
   KeyShavingGraphic,
   type TopologyTarget,
-  type RadarPillar,
 } from "@/components/AssemblyFigures";
 
 type Lens = "plain" | "engineer";
 type ThemeMode = "light" | "dark";
 type LeftPane = "summary" | "json";
+type PolicyFormat = "json" | "rego" | "mcp";
 type SelectionId = string; // mock id or "custom"
 
 const CUSTOM_ID = "custom";
@@ -75,11 +75,31 @@ interface ScenarioCopy {
   waterlineLabel: string;
 }
 
+interface HardwareAssetSpec {
+  src: string;
+  alt: string;
+}
+
+const HARDWARE_ASSETS = {
+  keyToken: {
+    src: "/assets/key-token.png",
+    alt: "Minimalist 3D hardware security key in matte alabaster ceramic and brushed dark titanium with a recessed Signal Red status ring",
+  },
+  agentCore: {
+    src: "/assets/agent-core.png",
+    alt: "Compact 3D modular AI compute cube in matte alabaster ceramic and brushed dark titanium with a glowing Signal Green optical lens",
+  },
+  vaultLock: {
+    src: "/assets/vault-lock.png",
+    alt: "Mechanical 3D vault locking cylinder with interlocking brushed dark titanium and matte alabaster ceramic rings",
+  },
+} as const satisfies Record<string, HardwareAssetSpec>;
+
 interface ScenarioMeta {
   id: string;
   caseCode: string;
   severity: "critical" | "low";
-  icon: React.ReactNode;
+  asset: HardwareAssetSpec;
   plain: ScenarioCopy;
   engineer: ScenarioCopy;
 }
@@ -89,7 +109,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
     id: "entra-mail-webhook-sp",
     caseCode: "MODEL 01-A",
     severity: "critical",
-    icon: <Mail className="h-4 w-4" aria-hidden="true" />,
+    asset: HARDWARE_ASSETS.keyToken,
     plain: {
       tabTitle: "Email Helper Bot",
       tabSub: "Reads & sorts incoming company emails",
@@ -97,14 +117,14 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       dossierCode: "ASSEMBLY // NHI-01-A",
       verdictBadge: "Action Needed · High Risk",
       headline:
-        "If a sneaky email tricks this bot, it can read every inbox and send company secrets outside.",
+        "One trick email could let this bot read every inbox and send secrets outside.",
       subcopy:
-        "This Email Helper Bot was given master keys to the entire company instead of just its own inbox, plus an open line to an outside website.",
+        "It holds company-wide keys and forwards alerts to an unverified outside website.",
       blastLabel: "EXPOSED SYSTEMS",
       blastValue: "3 of 4 Rooms Open",
-      blastLegend: "3 Exposed",
+      blastLegend: "3 Open",
       orbitalCaption:
-        "Drag to orbit. Animated red packets travel along active read/write beams exposed without human approval.",
+        "Red dots trace open paths a tricked email can use to leak data.",
       blastTargets: [
         { short: "All Inboxes", exposed: true },
         { short: "Shared Files", exposed: true },
@@ -117,19 +137,19 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STEP ①",
           title: "Hidden Command Arrives",
           caption:
-            "An outside sender emails a document containing invisible instructions telling the bot to forward private messages.",
+            "An outsider emails invisible instructions telling the bot to forward private mail.",
         },
         {
           step: "STEP ②",
           title: "Bot Opens Executive Mail",
           caption:
-            "Because the bot holds master keys, it silently reads confidential HR and executive emails without alerting staff.",
+            "Because it holds master keys, the bot reads executive and HR mail silently.",
         },
         {
           step: "STEP ③",
           title: "Data Sent Outside",
           caption:
-            "The bot packages those private emails and sends them out through its unapproved external web link.",
+            "The bot sends those private emails out through its unapproved web link.",
         },
       ],
       botName: "Email Helper Bot",
@@ -150,12 +170,12 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       headline:
         "Over-scoped Graph Mail.ReadWrite + unverified egress webhook creates a zero-click exfiltration path.",
       subcopy:
-        "Tenant-wide application permissions paired with a 730-day static client secret enable indirect prompt injection from external mail to exfiltrate executive correspondence.",
+        "Tenant-wide Graph app roles and a 730d static secret (token_ttl_minutes: 1051200) allow indirect prompt injection to exfiltrate executive mail.",
       blastLabel: "BLAST RADIUS",
       blastValue: "3 of 4 Planes Exposed",
       blastLegend: "3 Exposed",
       orbitalCaption:
-        "Application-level Graph scopes bypass user-level RBAC boundaries across Exchange & SharePoint.",
+        "App-level Graph scopes bypass user RBAC with unverified webhook egress.",
       blastTargets: [
         { short: "Exchange All", exposed: true },
         { short: "SharePoint", exposed: true },
@@ -197,7 +217,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
     id: "mcp-ops-copilot-manifest",
     caseCode: "MODEL 02-B",
     severity: "critical",
-    icon: <Terminal className="h-4 w-4" aria-hidden="true" />,
+    asset: HARDWARE_ASSETS.agentCore,
     plain: {
       tabTitle: "Coding Helper Bot",
       tabSub: "Runs terminal commands & edits server files",
@@ -205,14 +225,14 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       dossierCode: "ASSEMBLY // NHI-02-B",
       verdictBadge: "Immediate Action · Critical",
       headline:
-        "Anyone on the network can command this bot to run terminal code and overwrite live servers.",
+        "Anyone on the network can tell this bot to run server code and edit live data.",
       subcopy:
-        "This Coding Helper Bot has no login password at all and holds full power to run system commands and change production databases.",
+        "There is no sign-in check, no human approval, and full access to live servers.",
       blastLabel: "EXPOSED SYSTEMS",
       blastValue: "4 of 4 Rooms Open",
-      blastLegend: "4 Exposed",
+      blastLegend: "4 Open",
       orbitalCaption:
-        "Every core engineering system is directly reachable without a login check.",
+        "Red dots show open doors anyone on the network can reach right now.",
       blastTargets: [
         { short: "Server Shell", exposed: true },
         { short: "Code Files", exposed: true },
@@ -225,19 +245,19 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STEP ①",
           title: "Open Connection Found",
           caption:
-            "Because the bot server has no password check, any script on the network can talk to it directly.",
+            "With no sign-in lock, any script on the network can command this bot directly.",
         },
         {
           step: "STEP ②",
-          title: "Terminal Commands Run",
+          title: "Server Commands Run",
           caption:
-            "The bot obeys a command to run shell scripts and rewrite live configuration files.",
+            "The bot runs terminal commands and overwrites live system files unchecked.",
         },
         {
           step: "STEP ③",
-          title: "Database Records Copied",
+          title: "Customer Data Exported",
           caption:
-            "Using its unrestricted database key, the bot exports live customer tables without asking a human.",
+            "Using its open database key, the bot copies live records without asking staff.",
         },
       ],
       botName: "Coding Helper Bot",
@@ -258,12 +278,12 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       headline:
         "Unauthenticated HTTP SSE MCP server exposes arbitrary shell execution and R/W prod DB tools.",
       subcopy:
-        "Lack of transport authentication combined with execute_shell, wildcard filesystem writes, and exposed env secrets permits full remote host compromise.",
+        "Unauthenticated SSE (token_ttl_minutes: 0) exposes execute_shell, prod DDL, and env secrets without human_in_the_loop gates.",
       blastLabel: "BLAST RADIUS",
       blastValue: "4 of 4 Planes Exposed",
       blastLegend: "4 Exposed",
       orbitalCaption:
-        "All host execution, filesystem, and production relational planes are exposed without auth.",
+        "All host, file, DB, and network planes are reachable without auth.",
       blastTargets: [
         { short: "Host Shell", exposed: true },
         { short: "Filesystem *", exposed: true },
@@ -305,22 +325,22 @@ const SCENARIO_LIST: ScenarioMeta[] = [
     id: "rag-readonly-sa",
     caseCode: "MODEL 03-C",
     severity: "low",
-    icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
+    asset: HARDWARE_ASSETS.vaultLock,
     plain: {
       tabTitle: "Company Handbook Bot",
       tabSub: "Read-only search of approved HR & IT guides",
-      tabBadge: "Verified Safe · 18",
+      tabBadge: "Safe · 18",
       dossierCode: "ASSEMBLY // NHI-03-C",
       verdictBadge: "Verified Safe · Least Privilege",
       headline:
-        "Locked down properly: this bot can only read public handbooks and cannot send anything outside.",
+        "Safely locked down: this bot only reads public handbooks and cannot send data outside.",
       subcopy:
-        "Built using best-practice safety rules—short-lived keys, read-only access to one approved folder, and a strict digital fence blocking outside internet exits.",
+        "It uses 60-minute auto badges, read-only folder access, and a sealed network fence.",
       blastLabel: "EXPOSED SYSTEMS",
       blastValue: "0 of 4 Rooms Open",
       blastLegend: "All Sealed",
       orbitalCaption:
-        "All sensitive rooms and outside web exits are sealed behind verified green locks.",
+        "Every path stays locked to the approved handbook folder.",
       blastTargets: [
         { short: "Handbook Docs", exposed: false },
         { short: "HR & Finance", exposed: false },
@@ -331,21 +351,21 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       sequenceSteps: [
         {
           step: "STEP ①",
-          title: "Employee Asks Policy Question",
+          title: "Employee Asks a Question",
           caption:
-            "A staff member asks the bot about policy rules from the approved company handbook.",
+            "A staff member asks the bot to look up a rule in the company handbook.",
         },
         {
           step: "STEP ②",
-          title: "Reads Only Approved Folder",
+          title: "Reads Approved Folder Only",
           caption:
-            "The bot opens only the approved handbook folder—HR and Finance vaults stay completely locked.",
+            "The bot opens only the handbook folder while HR and Finance stay locked.",
         },
         {
           step: "STEP ③",
-          title: "Zero Outside Exit Possible",
+          title: "Outside Exit Blocked",
           caption:
-            "Even if someone tried to trick the bot, the digital perimeter fence blocks all outside data transfers.",
+            "Even if tricked, the network fence blocks all outside data transfers.",
         },
       ],
       botName: "Company Handbook Bot",
@@ -366,12 +386,12 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       headline:
         "Exemplary least-privilege posture: ephemeral WIF tokens, conditional objectViewer, and VPC-SC lock.",
       subcopy:
-        "Eliminates static service account keys via Workload Identity Federation and enforces prefix-level IAM conditions inside a VPC Service Controls perimeter.",
+        "Uses oidc_federated_ephemeral tokens (token_ttl_minutes: 60), CEL prefix IAM, and VPC-SC egress denial.",
       blastLabel: "BLAST RADIUS",
       blastValue: "0 of 4 Planes Exposed",
       blastLegend: "Perimeter Sealed",
       orbitalCaption:
-        "VPC Service Controls perimeter and conditional IAM isolate retrieval strictly to published/.",
+        "VPC-SC perimeter and conditional IAM block external egress.",
       blastTargets: [
         { short: "KB Bucket (RO)", exposed: false },
         { short: "Restricted GCS", exposed: false },
@@ -421,6 +441,8 @@ interface CapabilityTile {
   risky: boolean;
   notePlain: string;
   noteEngineer: string;
+  owaspTag?: string;
+  mitreTag?: string;
 }
 
 interface TrustZone {
@@ -458,6 +480,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "If copied once, these two static keys stay valid for two full years.",
             noteEngineer:
               "Two PasswordCredentials (730d TTL) violate rotation hygiene; migrate to Workload Identity Federation.",
+            owaspTag: "LLM03:2025",
+            mitreTag: "AML.T0048",
           },
           {
             id: "0-1",
@@ -471,6 +495,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Not tied to a specific owner or restricted to a verified company server.",
             noteEngineer:
               "Missing Conditional Access for Workload Identities; consent granted by global-admin-breakglass.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0048",
           },
         ],
       },
@@ -495,6 +521,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Opens every employee inbox instead of only the shared support mailbox.",
             noteEngineer:
               "Unscoped role with exchangeRbacScope.enabled: false (targetMailboxes: ['*']).",
+            owaspTag: "LLM02:2025",
+            mitreTag: "AML.T0025",
           },
           {
             id: "1-1",
@@ -508,6 +536,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Can send outside emails pretending to be any employee automatically.",
             noteEngineer:
               "Tenant-wide Mail.Send enables automated BEC phishing without delegated consent.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0054",
           },
           {
             id: "1-2",
@@ -521,6 +551,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Can change or erase files across shared company storage.",
             noteEngineer:
               "Broad write scope exceeds email-triage purpose; scope via Sites.Selected if needed.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0025",
           },
           {
             id: "1-3",
@@ -532,6 +564,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: false,
             notePlain: "Standard read-only lookup of employee names and groups.",
             noteEngineer: "Read-only org metadata; remove unless required for routing.",
+            owaspTag: "LLM02:2025",
+            mitreTag: "AML.T0024",
           },
         ],
       },
@@ -556,6 +590,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Connected to an external webhook URL that can transmit inbox events outside with no check.",
             noteEngineer:
               "hmacSignatureValidation: false & egressAllowlistEnforced: false create an exfiltration sink.",
+            owaspTag: "LLM01:2025",
+            mitreTag: "AML.T0051",
           },
         ],
       },
@@ -585,6 +621,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Anyone reaching the URL can trigger commands immediately without signing in.",
             noteEngineer:
               "authRequired: false without TLS, OAuth2 JWT, or mTLS client verification.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0054",
           },
         ],
       },
@@ -609,6 +647,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Lets the AI run arbitrary commands directly on the server.",
             noteEngineer:
               "destructiveHint: true, requiresConfirmation: false, sandboxMode: 'none'.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0054",
           },
           {
             id: "1-1",
@@ -620,6 +660,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: true,
             notePlain: "Can edit or erase any file on disk with no folder fence.",
             noteEngineer: "filesystem.write: ['/**'] and delete: true.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0054",
           },
           {
             id: "1-2",
@@ -631,6 +673,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: true,
             notePlain: "Can change or wipe live customer database tables.",
             noteEngineer: "Direct production write/DDL credentials with no confirmation gate.",
+            owaspTag: "LLM06:2025",
+            mitreTag: "AML.T0051",
           },
           {
             id: "1-3",
@@ -642,6 +686,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: true,
             notePlain: "Ships code changes straight to production without review.",
             noteEngineer: "Bypasses branch-protection approvals; humanInTheLoopTools: [].",
+            owaspTag: "LLM03:2025",
+            mitreTag: "AML.T0048",
           },
         ],
       },
@@ -664,6 +710,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: true,
             notePlain: "Returns live cloud and database keys directly to the AI.",
             noteEngineer: "Exposes PROD_DATABASE_URL, GITHUB_ADMIN_TOKEN, AWS_SECRET_ACCESS_KEY.",
+            owaspTag: "LLM02:2025",
+            mitreTag: "AML.T0025",
           },
           {
             id: "2-1",
@@ -675,6 +723,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
             risky: true,
             notePlain: "Can contact any internet address or hidden cloud metadata URL.",
             noteEngineer: "outboundHosts: ['*'] and allowInternalMetadataIps: true.",
+            owaspTag: "LLM01:2025",
+            mitreTag: "AML.T0051",
           },
         ],
       },
@@ -704,6 +754,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Uses temporary passes that expire automatically after an hour — nothing sitting around to steal.",
             noteEngineer:
               "WorkloadIdentityFederation with staticKeysAllowed: false and quarterly owner review.",
+            owaspTag: "LLM03:2025",
+            mitreTag: "AML.T0048",
           },
         ],
       },
@@ -728,6 +780,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Locked to the published handbook folder. Cannot edit, delete, or view drafts.",
             noteEngineer:
               "CEL condition limits reads to published/ prefix; mutations explicitly denied.",
+            owaspTag: "LLM08:2025",
+            mitreTag: "AML.T0024",
           },
         ],
       },
@@ -752,6 +806,8 @@ function buildTrustZones(rawJson: string, selectedId: string): TrustZone[] {
               "Blocks outbound traffic to external websites while SIEM alerts monitor denied spikes.",
             noteEngineer:
               "dataAccessLogsEnabled, siemForwarding, and alertOnAccessDeniedSpike are active.",
+            owaspTag: "LLM02:2025",
+            mitreTag: "AML.T0025",
           },
         ],
       },
@@ -914,6 +970,103 @@ export function AuditorDashboard({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inventoryRef = useRef<HTMLElement | null>(null);
   const jsonEditorRef = useRef<HTMLTextAreaElement | null>(null);
+
+  function buildOpaRegoPolicy(rawManifestJson: string): string {
+    let owner = "platform-security-iam";
+    let displayName = "ai-agent";
+    try {
+      const obj = JSON.parse(rawManifestJson) as Record<string, unknown>;
+      if (typeof obj.owner_team === "string" && obj.owner_team) {
+        owner = obj.owner_team;
+      }
+      if (typeof obj.displayName === "string") displayName = obj.displayName;
+      else if (typeof obj.serverName === "string") displayName = obj.serverName;
+    } catch {
+      // keep defaults
+    }
+    return `package sentinel.nhi.guardrails
+
+default allow := false
+
+# Hardened policy target: ${displayName}
+allow if {
+  input.owner_team != ""
+  input.owner_team != "unassigned-orphaned"
+  input.credential_type == "oidc_federated_ephemeral"
+  input.token_ttl_minutes > 0
+  input.token_ttl_minutes <= 60
+  input.human_in_the_loop == true
+  egress_domain_allowed(input.egress_host)
+  not has_banned_wildcard(input.permissions)
+}
+
+egress_domain_allowed(host) if {
+  host == ""
+}
+
+egress_domain_allowed(host) if {
+  host in {"api.github.com", "internal.company.example"}
+}
+
+has_banned_wildcard(perms) if {
+  some p in perms
+  endswith(p, ".All")
+}
+
+# Remediation owner assignment
+owner_team := "${owner}"`;
+  }
+
+  function buildMcpGuardrailPolicy(rawManifestJson: string): string {
+    let serverName = "ai-agent-gateway";
+    try {
+      const obj = JSON.parse(rawManifestJson) as Record<string, unknown>;
+      if (typeof obj.serverName === "string") serverName = obj.serverName;
+      else if (typeof obj.displayName === "string") serverName = obj.displayName;
+    } catch {
+      // keep default
+    }
+    return JSON.stringify(
+      {
+        apiVersion: "sentinel.security/v1",
+        kind: "McpRuntimeGuardrail",
+        metadata: {
+          name: `${serverName}-guardrail`,
+          enforcementPoint: "mcp-gateway-opa",
+        },
+        spec: {
+          auth: {
+            scheme: "oauth2.1-pkce-rfc8707",
+            maxTokenTtlMinutes: 60,
+            requireAudienceClaim: true,
+          },
+          toolIntegrity: {
+            annotationsAreUntrustedHints: true,
+            schemaPinning: "sha256-required",
+            deniedTools: ["execute_shell", "env_read_secrets", "fs_write_file"],
+          },
+          humanInTheLoop: {
+            enabled: true,
+            requireApprovalFor: ["write", "send", "delete", "merge_pr"],
+          },
+          networkEgress: {
+            defaultAction: "DENY",
+            blockMetadataIps: true,
+            allowedDomains: [
+              "api.github.com",
+              "status.internal.company.example",
+            ],
+          },
+          rateLimitPerMinute: 30,
+          auditLogSink: "siem://security-events",
+        },
+      },
+      null,
+      2
+    );
+  }
+
+  const [policyTab, setPolicyTab] = useState<PolicyFormat>("json");
 
   const [liveConfigured, setLiveConfigured] = useState<boolean>(
     initialLiveConfigured
@@ -1112,6 +1265,108 @@ export function AuditorDashboard({
     URL.revokeObjectURL(url);
   }
 
+  function handleDownloadAuditReport() {
+    const ts = auditResponse.evaluatedAt || new Date().toISOString();
+    const name = activeScenario
+      ? `${activeScenario.plain.tabTitle} (${activeScenario.engineer.tabTitle})`
+      : customDisplayName;
+    const slug = (selectedIdentity?.id || customDisplayName)
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, "-");
+    const hygiene = result.nhiHygiene;
+
+    const findingsMd = result.toxicWarnings
+      .map(
+        (w) => `### ${w.id} — ${w.title} (${w.severity})
+- **Business Risk:** ${w.businessRiskCategory}
+- **Traceability:** \`${w.owaspTag}\` · \`${w.mitreAtlasTag}\` · \`NIST ${w.nistTag}\`
+- **Permissions Involved:** ${w.permissionsInvolved.map((p) => `\`${p}\``).join(", ")}
+- **Attack Scenario:** ${w.attackScenario}
+- **Recommendation:** ${w.recommendation}`
+      )
+      .join("\n\n");
+
+    const mappingsMd = [
+      "| Framework | Control ID | Control Name | Status | Rationale |",
+      "| --- | --- | --- | --- | --- |",
+      ...result.controlMappings.map(
+        (m) =>
+          `| ${m.framework} | \`${m.controlId}\` | ${m.controlName} | **${m.status}** | ${m.rationale} |`
+      ),
+    ].join("\n");
+
+    const report = `# SENTINEL // GRC Posture & NHI Audit Memo
+
+- **Generated:** ${ts}
+- **Evaluation Mode:** ${auditResponse.mode === "live" ? `Live Gemini (${auditResponse.model})` : "Demo Mode (deterministic-policy-engine-v1)"}
+- **Agent / Identity:** ${name}
+- **Posture View:** ${lockdownSimulated ? "Simulated Least-Privilege Target (Lockdown Preview)" : "Current Standing Grants"}
+- **Risk Score:** **${effectiveScore} / 100** (${effectiveLevel} — ${lockdownSimulated ? "Target Least-Privilege" : result.leastPrivilegeVerdict})
+
+---
+
+## Executive Summary
+
+${result.identitySummary}
+
+**Blast Radius:** ${result.blastRadiusSummary}
+
+---
+
+## NHI Lifecycle & Hygiene Metadata
+
+| Field | Value | Status |
+| --- | --- | --- |
+| \`owner_team\` | \`${hygiene.ownerTeam ?? "null"}\` | ${hygiene.isOrphaned ? "FAIL (Orphaned)" : "PASS"} |
+| \`credential_type\` | \`${hygiene.credentialType}\` | ${/(static|none_unauth)/i.test(hygiene.credentialType) ? "FAIL (High Risk)" : "PASS"} |
+| \`token_ttl_minutes\` | \`${hygiene.tokenTtlMinutes !== null ? hygiene.tokenTtlMinutes : "unset"}\` | ${hygiene.tokenTtlMinutes === null || hygiene.tokenTtlMinutes === 0 || hygiene.tokenTtlMinutes > 60 ? "FAIL (> 60m TTL)" : "PASS"} |
+| \`human_in_the_loop\` | \`${hygiene.humanInTheLoop}\` | ${hygiene.humanInTheLoop ? "PASS" : "FAIL (No HITL Gate)"} |
+
+${hygiene.hygieneSummary}
+
+---
+
+## Findings & Threat Traceability
+
+${findingsMd}
+
+---
+
+## Compliance Framework Mappings
+
+${mappingsMd}
+
+---
+
+## Remediated Least-Privilege Manifest (JSON)
+
+\`\`\`json
+${result.remediation.remediatedManifestJson}
+\`\`\`
+
+## Automated Remediation Script (${result.remediation.format})
+
+\`\`\`${result.remediation.fileExtension === "ps1" ? "powershell" : "json"}
+${result.remediation.snippet}
+\`\`\`
+
+---
+
+> *Scope Note:* ${result.confidenceNote}
+`;
+
+    const blob = new Blob([report], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sentinel-audit-${slug}-${ts.slice(0, 10)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded GRC Audit Report (.md).");
+  }
+
   const { result } = auditResponse;
   const isCritical = activeScenario
     ? activeScenario.severity === "critical"
@@ -1130,6 +1385,9 @@ export function AuditorDashboard({
   const softBg = effectiveCrit ? "var(--signal-red-bg)" : "var(--signal-green-bg)";
 
   const copy = activeScenario ? activeScenario[lens] : null;
+  const activeAsset: HardwareAssetSpec = activeScenario
+    ? activeScenario.asset
+    : HARDWARE_ASSETS.agentCore;
 
   const blastTargets: [
     TopologyTarget,
@@ -1181,98 +1439,272 @@ export function AuditorDashboard({
         toRiskPct(1, 50),
         toRiskPct(3, 50),
       ];
+  const plainPillarNotes =
+    activeScenario?.id === "entra-mail-webhook-sp"
+      ? [
+          "Reads and edits every inbox instead of one support mailbox.",
+          "Uses saved two-year passwords instead of short-lived badges.",
+          "Sends inbox events outside without checking the destination.",
+          "No team owner listed and no human approval on outgoing mail.",
+        ]
+      : activeScenario?.id === "mcp-ops-copilot-manifest"
+        ? [
+            "Can run server commands, edit files, and change live tables.",
+            "No sign-in check protects the network connection.",
+            "Can reach any outside website and read stored passwords.",
+            "No team owner, no safety wall, and no approval step.",
+          ]
+        : activeScenario?.id === "rag-readonly-sa"
+          ? [
+              "Only reads approved handbook pages with zero edit access.",
+              "Uses short 60-minute badges with zero saved passwords.",
+              "Outside internet exits stay blocked by a network fence.",
+              "Team owner assigned with active monitoring alerts.",
+            ]
+          : [
+              "Checks how broadly this bot can read or change files.",
+              "Checks how long its sign-in keys stay valid.",
+              "Checks whether data can leave the company network.",
+              "Checks if a team owns it and reviews risky actions.",
+            ];
+
   const pillarRows = [
     {
       name: lens === "plain" ? "Data Reach" : "Privilege Scope",
       score: radarValues[0],
       desc:
-        result.scoreBreakdown[0]?.rationale ||
-        "Evaluates read/write/delete breadth.",
+        lens === "plain"
+          ? plainPillarNotes[0]
+          : result.scoreBreakdown[0]?.rationale ||
+            "Evaluates read/write/delete breadth.",
     },
     {
       name: lens === "plain" ? "Key Safety" : "Secret Hygiene",
       score: radarValues[1],
       desc:
-        result.scoreBreakdown[2]?.rationale ||
-        "Checks credential TTL and federation.",
+        lens === "plain"
+          ? plainPillarNotes[1]
+          : result.scoreBreakdown[2]?.rationale ||
+            "Checks credential_type and token_ttl_minutes.",
     },
     {
       name: lens === "plain" ? "Outside Exit" : "Egress Control",
       score: radarValues[2],
       desc:
-        result.scoreBreakdown[1]?.rationale ||
-        "Checks webhooks, URLs, and VPC fencing.",
+        lens === "plain"
+          ? plainPillarNotes[2]
+          : result.scoreBreakdown[1]?.rationale ||
+            "Checks webhooks, SSRF exposure, and VPC perimeter.",
     },
     {
       name: lens === "plain" ? "Human Check" : "HITL Guardrails",
       score: radarValues[3],
       desc:
-        result.scoreBreakdown[3]?.rationale ||
-        "Verifies approvals, owner, and logging.",
+        lens === "plain"
+          ? plainPillarNotes[3]
+          : result.scoreBreakdown[3]?.rationale ||
+            "Checks owner_team, human_in_the_loop, and SIEM alerts.",
     },
   ];
-  const radarPillars: [RadarPillar, RadarPillar, RadarPillar, RadarPillar] = [
-    { label: "REACH", riskScore: radarValues[0] },
-    { label: "KEYS", riskScore: radarValues[1] },
-    { label: "EXIT", riskScore: radarValues[2] },
-    { label: "CHECK", riskScore: radarValues[3] },
+  const safetyDimensions: [
+    { label: string; riskScore: number },
+    { label: string; riskScore: number },
+    { label: string; riskScore: number },
+    { label: string; riskScore: number },
+  ] = [
+    { label: lens === "plain" ? "Data Reach" : "SCOPE", riskScore: radarValues[0] },
+    { label: lens === "plain" ? "Key Safety" : "AUTH", riskScore: radarValues[1] },
+    { label: lens === "plain" ? "Outside Exit" : "EGRESS", riskScore: radarValues[2] },
+    { label: lens === "plain" ? "Human Check" : "HITL", riskScore: radarValues[3] },
   ];
 
   // Compliance 2×2 grid matching FIG 6
-  const complianceCards = useMemo(() => {
-    const owaspPass =
-      lockdownSimulated ||
-      !result.controlMappings.some(
-        (m) => m.framework === "OWASP LLM Top 10" && m.status === "Gap"
-      );
-    const nistPass =
-      lockdownSimulated ||
-      !result.controlMappings.some(
-        (m) => m.framework === "NIST AI RMF" && m.status === "Gap"
-      );
-    const isoPass = lockdownSimulated || result.riskScore < 45;
-    const socPass = lockdownSimulated || result.riskScore < 45;
+  const owaspPass =
+    lockdownSimulated ||
+    !result.controlMappings.some(
+      (m) => m.framework === "OWASP LLM Top 10" && m.status === "Gap"
+    );
+  const nistPass =
+    lockdownSimulated ||
+    !result.controlMappings.some(
+      (m) => m.framework === "NIST AI RMF" && m.status === "Gap"
+    );
+  const isoPass = lockdownSimulated || result.riskScore < 45;
+  const socPass = lockdownSimulated || result.riskScore < 45;
 
-    return [
-      {
-        code: "OWASP LLM06",
-        title: lens === "plain" ? "Excessive Autonomy" : "Excessive Agency",
-        pass: owaspPass,
-        desc: owaspPass
-          ? "Bot stays within safe, scoped read-only boundaries."
-          : "Write/send/exec tools operate without least-privilege scoping or HITL confirmation.",
-      },
-      {
-        code: "OWASP LLM01",
-        title: lens === "plain" ? "Prompt Trickery" : "Prompt Injection",
-        pass: owaspPass,
-        desc: owaspPass
-          ? "Trust boundaries and blocked egress contain trick prompts."
-          : "Untrusted input shares context with privileged tools or external egress.",
-      },
-      {
-        code: "NIST AI RMF",
-        title:
-          lens === "plain"
-            ? "Compartment Limits"
-            : "MANAGE 2.2 · Containment",
-        pass: nistPass,
-        desc: nistPass
-          ? "Least-privilege constraints and ownership reviews are active."
-          : "Missing scoped RBAC/IAM isolation, owner sign-off, or HITL boundaries.",
-      },
-      {
-        code: "ISO 42001 / SOC 2",
-        title:
-          lens === "plain" ? "Key Rotation & Logs" : "A.6.2 · CC6.1 Access",
-        pass: isoPass && socPass,
-        desc:
-          isoPass && socPass
-            ? "Ephemeral credentials and audit logging satisfy CC6 & ISO controls."
-            : "Static long-lived secrets or missing telemetry trigger audit exceptions.",
-      },
-    ];
-  }, [lens, lockdownSimulated, result.controlMappings, result.riskScore]);
+  const complianceCards = [
+    {
+      code: "OWASP LLM06",
+      title: lens === "plain" ? "Excessive Bot Power" : "Excessive Agency",
+      pass: owaspPass,
+      owaspTag: "OWASP LLM06:2025",
+      mitreTag: "MITRE AML.T0054",
+      desc:
+        lens === "plain"
+          ? owaspPass
+            ? "This bot stays within safe, read-only limits."
+            : "This bot can edit, send, or run commands without asking a human first."
+          : owaspPass
+            ? "Read-only scoping and HITL gates bound autonomous tool invocation."
+            : "Write, send, or exec capabilities run without least-privilege scoping or HITL confirmation.",
+    },
+    {
+      code: "OWASP LLM01",
+      title: lens === "plain" ? "Trick Instructions" : "Prompt Injection",
+      pass: owaspPass,
+      owaspTag: "OWASP LLM01:2025",
+      mitreTag: "MITRE AML.T0051",
+      desc:
+        lens === "plain"
+          ? owaspPass
+            ? "Strict fences stop sneaky messages from leaking company data."
+            : "A hidden command inside an email or webpage could steer this bot."
+          : owaspPass
+            ? "Trust-boundary tagging and blocked egress contain indirect prompt injection."
+            : "Untrusted input shares execution context with privileged tools or external egress.",
+    },
+    {
+      code: "NIST AI RMF",
+      title:
+        lens === "plain"
+          ? "Access Boundaries"
+          : "MANAGE 2.2 · Containment",
+      pass: nistPass,
+      owaspTag: "OWASP LLM02:2025",
+      mitreTag: "MITRE AML.T0025",
+      desc:
+        lens === "plain"
+          ? nistPass
+            ? "Folder locks and a named team owner keep access contained."
+            : "Missing folder limits, team ownership, or approval checkpoints."
+          : nistPass
+            ? "Least-privilege IAM conditions, VPC-SC boundaries, and owner reviews are active."
+            : "Missing scoped RBAC/IAM isolation, accountable owner_team, or HITL boundaries.",
+    },
+    {
+      code: "ISO 42001 / SOC 2",
+      title:
+        lens === "plain" ? "Key Hygiene & Logs" : "A.6.2 · CC6.1 Access",
+      pass: isoPass && socPass,
+      owaspTag: "OWASP LLM03:2025",
+      mitreTag: "MITRE AML.T0048",
+      desc:
+        lens === "plain"
+          ? isoPass && socPass
+            ? "Short auto-expiring badges and activity logs keep audits clean."
+            : "Long-lived passwords or missing activity logs will flag in an audit."
+          : isoPass && socPass
+            ? "Ephemeral OIDC tokens (<= 60m) and SIEM audit forwarding satisfy CC6 & ISO controls."
+            : "Static long-lived secrets or missing telemetry trigger CC6.1 / A.6.2 exceptions.",
+    },
+  ];
+
+  // Deduplicated OWASP LLM Top 10 & MITRE ATLAS tags for Security Engineer Spec header strip
+  const heroFrameworkTags = useMemo(() => {
+    const seen = new Set<string>();
+    const tags: { kind: "OWASP" | "MITRE"; label: string }[] = [];
+    for (const w of result.toxicWarnings) {
+      const owaspShort = w.owaspTag.split(":")[0]?.trim() || w.owaspTag;
+      const mitreShort = w.mitreAtlasTag.split(":")[0]?.trim() || w.mitreAtlasTag;
+      if (!seen.has(`OWASP:${owaspShort}`)) {
+        seen.add(`OWASP:${owaspShort}`);
+        tags.push({ kind: "OWASP", label: `OWASP ${owaspShort}` });
+      }
+      if (!seen.has(`MITRE:${mitreShort}`)) {
+        seen.add(`MITRE:${mitreShort}`);
+        tags.push({ kind: "MITRE", label: `MITRE ${mitreShort}` });
+      }
+    }
+    return tags.slice(0, 6);
+  }, [result.toxicWarnings]);
+
+  // Crisp plain-English finding summaries so Plain English cards stay jargon-free
+  const plainFindingCopy = (w: AuditResult["toxicWarnings"][number]) => {
+    if (w.businessRiskCategory === "Data Theft Risk") {
+      return {
+        headline: "Private data can leak outside",
+        summary:
+          "Cut the unapproved outside web link and limit this bot to one approved folder or mailbox.",
+      };
+    }
+    if (w.businessRiskCategory === "Unauthorized Actions") {
+      return {
+        headline: "Bot can change or send data without asking",
+        summary:
+          "Turn off automatic edit and send powers, and require a human click before any risky change.",
+      };
+    }
+    if (w.businessRiskCategory === "Over-Broad Access") {
+      return {
+        headline: "Bot opens far more company rooms than needed",
+        summary:
+          "Remove access to shared drives and staff lists that this bot does not need for its job.",
+      };
+    }
+    if (
+      w.businessRiskCategory === "Orphaned Access & Weak Keys" ||
+      w.businessRiskCategory === "Weak Key Protection"
+    ) {
+      return {
+        headline: "No named owner and long-lived saved passwords",
+        summary:
+          "Assign a responsible team and swap long-lived passwords for auto-expiring 1-hour badges.",
+      };
+    }
+    if (w.businessRiskCategory === "Full Server Takeover") {
+      return {
+        headline: "Bot can run raw commands on live servers",
+        summary:
+          "Remove direct terminal access and require a secure sign-in check on every request.",
+      };
+    }
+    if (w.businessRiskCategory === "Password & Data Theft") {
+      return {
+        headline: "Bot can read saved passwords and reach any site",
+        summary:
+          "Block access to stored passwords and restrict web calls to an approved allowlist.",
+      };
+    }
+    if (w.businessRiskCategory === "Live Data Destruction") {
+      return {
+        headline: "Bot can edit or erase live database tables",
+        summary:
+          "Switch the bot to a read-only database copy and require human review for changes.",
+      };
+    }
+    if (w.businessRiskCategory === "Unreviewed Code Changes") {
+      return {
+        headline: "Bot can overwrite files and ship unreviewed code",
+        summary:
+          "Assign a team owner, lock files to read-only, and require human review before merging code.",
+      };
+    }
+    if (w.businessRiskCategory === "Configuration Drift Watch") {
+      return {
+        headline: "Keep folder boundary checks tested in updates",
+        summary:
+          "Add an automated check so future updates cannot widen access beyond approved pages.",
+      };
+    }
+    if (w.businessRiskCategory === "Content Integrity Watch") {
+      return {
+        headline: "Verify documents before publishing to the bot",
+        summary:
+          "Keep source tagging on so approved handbook pages stay checked for hidden instructions.",
+      };
+    }
+    return {
+      headline: w.businessRiskCategory,
+      summary: w.recommendation,
+    };
+  };
+
+  const activePolicyCode =
+    policyTab === "json"
+      ? result.remediation.remediatedManifestJson
+      : policyTab === "rego"
+        ? buildOpaRegoPolicy(result.remediation.remediatedManifestJson)
+        : buildMcpGuardrailPolicy(result.remediation.remediatedManifestJson);
 
   const removedPills = result.remediation.removedPermissions;
   const keptPills = result.remediation.retainedPermissions;
@@ -1315,7 +1747,9 @@ export function AuditorDashboard({
                 </span>
               </div>
               <p className="font-ui text-xs text-[var(--ink-secondary)]">
-                AI Agent &amp; Service Account Safety Guide
+                {lens === "plain"
+                  ? "Plain-language safety audit for AI bots"
+                  : "Least-privilege review for NHIs & MCP tools"}
               </p>
             </div>
           </div>
@@ -1394,21 +1828,145 @@ export function AuditorDashboard({
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl space-y-8 px-4 pt-7 sm:px-6 lg:px-8"
+        className="mx-auto max-w-7xl space-y-8 px-4 pt-8 sm:px-6 lg:px-8"
       >
+        {/* ENTERPRISE FLEET POSTURE BAR — restrained monochrome telemetry */}
+        <section
+          aria-label="Enterprise NHI fleet posture overview"
+          className="nordic-card p-4 sm:px-6 sm:py-4"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+              <div>
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                  {lens === "plain" ? "AI Bots Tracked" : "Discovered NHIs"}
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                    42
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
+                    {lens === "plain" ? "active" : "fleet"}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => selectScenario("entra-mail-webhook-sp")}
+                className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                  {lens === "plain" ? "Risky Chains" : "Toxic Combos"}
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                    6
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--ink-secondary)] underline-offset-2 group-hover:underline">
+                    inspect
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectScenario("mcp-ops-copilot-manifest")}
+                className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                  {lens === "plain" ? "No Owner Listed" : "Orphaned NHIs"}
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                    11
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--ink-secondary)] underline-offset-2 group-hover:underline">
+                    inspect
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectScenario("entra-mail-webhook-sp")}
+                className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                  {lens === "plain" ? "Unused Keys" : "Unused Scopes"}
+                </div>
+                <div className="mt-0.5 flex items-baseline gap-1.5">
+                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                    78%
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
+                    30d avg
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+              <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                Quick Jump
+              </span>
+              {[
+                {
+                  id: "entra-mail-webhook-sp",
+                  label: lens === "plain" ? "Email Bot" : "Email SP",
+                },
+                {
+                  id: "mcp-ops-copilot-manifest",
+                  label: lens === "plain" ? "Coding Bot" : "Ops MCP",
+                },
+                {
+                  id: "rag-readonly-sa",
+                  label: lens === "plain" ? "Handbook Bot" : "RAG SA",
+                },
+              ].map((pill) => {
+                const active = selectedId === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => selectScenario(pill.id)}
+                    aria-pressed={active}
+                    className="min-h-[34px] cursor-pointer rounded-[4px] border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--ink)",
+                            color: "var(--surface)",
+                            borderColor: "var(--ink)",
+                          }
+                        : {
+                            backgroundColor: "var(--surface-birch)",
+                            color: "var(--ink)",
+                            borderColor: "var(--hairline)",
+                          }
+                    }
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* STEP 1: CHOOSE AN AI BOT TO INSPECT */}
         <section>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2">
               <span className="step-pin">1</span>
               <span className="font-ui text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                Choose an AI Bot to Inspect
+                {lens === "plain" ? "Choose an AI Bot" : "Select Identity Manifest"}
               </span>
             </div>
             <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
               {lens === "plain"
-                ? "VIEWING: CLEAR MANAGER BRIEFING"
-                : "VIEWING: SECURITY ENGINEER SPECIFICATION"}
+                ? "PLAIN ENGLISH · BUSINESS RISK VIEW"
+                : "ENGINEER SPEC · IAM / GRC VIEW"}
             </span>
           </div>
 
@@ -1428,30 +1986,40 @@ export function AuditorDashboard({
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="whitespace-nowrap font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                       {s.caseCode}
                     </span>
                     <span
-                      className="rounded-full px-2.5 py-0.5 font-ui text-xs font-semibold"
+                      className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 font-ui text-xs font-semibold"
                       style={{
                         backgroundColor: isCrit
                           ? "var(--signal-red-bg)"
-                          : "var(--signal-green-bg)",
-                        color: isCrit ? "var(--signal-red-text)" : "var(--signal-green)",
+                          : "var(--surface-birch)",
+                        color: isCrit ? "var(--signal-red-text)" : "var(--ink-secondary)",
+                        border: isCrit
+                          ? "1px solid var(--signal-red-border)"
+                          : "1px solid var(--hairline)",
                       }}
                     >
                       {sCopy.tabBadge}
                     </span>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      {s.icon}
-                      <span className="font-heading text-lg font-bold leading-snug">
+                  <div className="flex items-center gap-3.5">
+                    <Image
+                      src={s.asset.src}
+                      alt={s.asset.alt}
+                      width={56}
+                      height={56}
+                      loading="eager"
+                      className="hardware-icon-float h-14 w-14 shrink-0 object-contain select-none"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-heading text-lg font-bold leading-snug">
                         {sCopy.tabTitle}
-                      </span>
-                    </div>
-                    <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
-                      {sCopy.tabSub}
+                      </div>
+                      <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
+                        {sCopy.tabSub}
+                      </div>
                     </div>
                   </div>
                 </button>
@@ -1476,17 +2044,19 @@ export function AuditorDashboard({
                   Editable
                 </span>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <Braces className="h-4 w-4" aria-hidden="true" />
-                  <span className="font-heading text-lg font-bold leading-snug">
-                    {lens === "plain" ? "Paste Your Own Bot" : "Custom Manifest"}
-                  </span>
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface-birch)]">
+                  <Braces className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
                 </div>
-                <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
-                  {lens === "plain"
-                    ? "Check any account or agent setup"
-                    : "Audit raw JSON via /api/audit"}
+                <div className="min-w-0">
+                  <div className="font-heading text-lg font-bold leading-snug">
+                    {lens === "plain" ? "Paste Your Own Bot" : "Custom Manifest"}
+                  </div>
+                  <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
+                    {lens === "plain"
+                      ? "Check any account or agent setup"
+                      : "Audit raw JSON via /api/audit"}
+                  </div>
                 </div>
               </div>
             </button>
@@ -1509,43 +2079,65 @@ export function AuditorDashboard({
           </div>
         )}
 
-        {/* HERO VERDICT + FIG 1 ISOMETRIC ACCESS TOPOLOGY */}
-        <section className="nordic-card relative overflow-hidden">
+        {/* HERO VERDICT + FIG 1 3D ACCESS TOPOLOGY (grounded card, FIG 1 leads dynamically) */}
+        <section className="nordic-card relative">
           {scanTick > 0 && (
             <div
               key={scanTick}
               aria-hidden="true"
-              className="sweep-active pointer-events-none absolute top-0 bottom-0 z-30 w-0.5"
-              style={{ backgroundColor: "var(--signal-red)" }}
-            />
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]"
+            >
+              <div
+                className="sweep-active absolute top-0 bottom-0 z-30 w-0.5"
+                style={{ backgroundColor: "var(--signal-red)" }}
+              />
+            </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left 7 Cols: Quiet Confidence Verdict */}
-            <div className="flex flex-col justify-between gap-7 border-b border-[var(--hairline)] p-7 sm:p-9 lg:col-span-7 lg:border-r lg:border-b-0">
+            <div className="flex flex-col justify-between gap-7 rounded-t-[20px] border-b border-[var(--hairline)] p-7 sm:p-9 lg:col-span-7 lg:rounded-l-[20px] lg:rounded-tr-none lg:border-r lg:border-b-0">
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-ui text-xs font-semibold"
-                    style={{ backgroundColor: softBg, color: effectiveRedText }}
-                  >
+                <div className="flex flex-wrap items-center gap-3">
+                  <Image
+                    src={activeAsset.src}
+                    alt={activeAsset.alt}
+                    width={48}
+                    height={48}
+                    loading="eager"
+                    className="hardware-icon-float h-12 w-12 shrink-0 object-contain select-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: accentColor }}
-                    />
-                    {lockdownSimulated
-                      ? "Simulated Safe Posture"
-                      : copy?.verdictBadge || `${effectiveLevel} · ${result.leastPrivilegeVerdict}`}
-                  </span>
-                  <span className="font-mono text-xs text-[var(--ink-secondary)]">
-                    {copy?.dossierCode || `CUSTOM // ${customDisplayName}`}
-                  </span>
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-ui text-xs font-semibold"
+                      style={{
+                        backgroundColor: softBg,
+                        color: effectiveRedText,
+                        borderColor: effectiveCrit
+                          ? "var(--signal-red-border)"
+                          : "var(--signal-green-border)",
+                      }}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                      {lockdownSimulated
+                        ? lens === "plain"
+                          ? "Safe Lockdown Preview"
+                          : "Target Least-Privilege State"
+                        : copy?.verdictBadge || `${effectiveLevel} · ${result.leastPrivilegeVerdict}`}
+                    </span>
+                    <span className="font-mono text-xs text-[var(--ink-secondary)]">
+                      {copy?.dossierCode || `CUSTOM // ${customDisplayName}`}
+                    </span>
+                  </div>
                 </div>
 
                 <h1 className="font-heading text-2xl leading-[1.15] font-bold tracking-tight sm:text-4xl">
                   {lockdownSimulated
                     ? lens === "plain"
-                      ? "With the recommended fix applied, excess keys are trimmed and outside exits stay sealed."
+                      ? "With the fix applied, extra keys are removed and outside exits stay sealed."
                       : "Target least-privilege posture: scoped read-only bindings with perimeter egress lock."
                     : copy?.headline ||
                       (lens === "plain"
@@ -1560,10 +2152,38 @@ export function AuditorDashboard({
                 <p className="max-w-2xl text-base leading-relaxed text-[var(--ink-secondary)]">
                   {lockdownSimulated
                     ? lens === "plain"
-                      ? "No risky permissions or unverified outside connections remain active in this preview."
+                      ? "No risky permissions or unverified outside links remain active in this preview."
                       : "All excessive scopes, static credentials, and unverified egress paths are removed in target state."
                     : copy?.subcopy || result.blastRadiusSummary}
                 </p>
+
+                {/* OWASP LLM Top 10 & MITRE ATLAS Control Tag Strip in Security Engineer Spec mode */}
+                {lens === "engineer" && heroFrameworkTags.length > 0 && (
+                  <div
+                    className="flex flex-wrap items-center gap-1.5 pt-1"
+                    aria-label="Mapped OWASP LLM Top 10 and MITRE ATLAS controls"
+                  >
+                    {heroFrameworkTags.map((tag) => (
+                      <span
+                        key={tag.label}
+                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-semibold"
+                        style={{
+                          backgroundColor: lockdownSimulated
+                            ? "var(--signal-green-bg)"
+                            : "var(--surface-birch)",
+                          borderColor: lockdownSimulated
+                            ? "var(--signal-green-border)"
+                            : "var(--hairline-strong)",
+                          color: lockdownSimulated
+                            ? "var(--signal-green)"
+                            : "var(--ink)",
+                        }}
+                      >
+                        {tag.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Apple Health-Inspired Telemetry Footer */}
@@ -1586,15 +2206,19 @@ export function AuditorDashboard({
                   <div className="hidden h-9 w-px bg-[var(--hairline)] sm:block" />
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                      {copy?.blastLabel || "EXPOSED SYSTEMS"}
+                      {copy?.blastLabel ||
+                        (lens === "plain" ? "EXPOSED SYSTEMS" : "BLAST RADIUS")}
                     </div>
                     <div
                       className="font-heading text-base font-bold sm:whitespace-nowrap sm:text-lg"
                       style={{ color: effectiveRedText }}
                     >
                       {lockdownSimulated
-                        ? "0 of 4 Rooms Open"
-                        : copy?.blastValue || `${exposedCount} of 4 Exposed`}
+                        ? lens === "plain"
+                          ? "0 of 4 Rooms Open"
+                          : "0 of 4 Planes Exposed"
+                        : copy?.blastValue ||
+                          `${exposedCount} of 4 ${lens === "plain" ? "Rooms Open" : "Planes Exposed"}`}
                     </div>
                   </div>
                 </div>
@@ -1610,20 +2234,22 @@ export function AuditorDashboard({
                     color: "var(--surface)",
                   }}
                 >
-                  Review Recommended Fix ↓
+                  {lens === "plain"
+                    ? "See How to Lock It Down ↓"
+                    : "Jump to Lockdown Policy ↓"}
                 </button>
               </div>
             </div>
 
-            {/* Right 5 Cols: Warm Birch FIG 1 Isometric Assembly Diagram */}
-            <div className="flex flex-col justify-between bg-[var(--surface-birch)] p-7 lg:col-span-5">
+            {/* Right 5 Cols: Warm Birch FIG 1 3D Plinth Column */}
+            <div className="flex flex-col justify-between rounded-b-[20px] bg-[var(--surface-birch)] p-7 lg:col-span-5 lg:rounded-r-[20px] lg:rounded-bl-none">
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink)]">
                   FIG 1 · ACCESS TOPOLOGY
                 </span>
                 <span
                   className="font-mono text-[11px] font-semibold"
-                  style={{ color: accentColor }}
+                  style={{ color: effectiveRedText }}
                 >
                   {lockdownSimulated
                     ? "All Sealed"
@@ -1631,14 +2257,50 @@ export function AuditorDashboard({
                 </span>
               </div>
 
-              <div className="min-h-[300px] overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] shadow-xs">
+              <div className="min-h-[300px]">
                 <AccessTopologyFigure
                   targets={blastTargets}
+                  attackChain={
+                    activeScenario?.id === "entra-mail-webhook-sp"
+                      ? [0, 1, 3]
+                      : activeScenario?.id === "mcp-ops-copilot-manifest"
+                        ? [3, 0, 2]
+                        : !effectiveSafe
+                          ? [0, 1]
+                          : []
+                  }
                   isCritical={isCritical}
                   lockdownSimulated={lockdownSimulated}
                   isDark={isDark}
                 />
               </div>
+
+              {/* Multi-Hop Toxic Attack Chain Strip */}
+              {effectiveCrit && (
+                <div
+                  className="mt-3 rounded-[6px] border px-3 py-2 font-mono text-[10.5px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--signal-red-bg)",
+                    borderColor: "var(--signal-red-border)",
+                    color: "var(--signal-red-text)",
+                  }}
+                >
+                  <span className="mr-1.5 uppercase opacity-80">
+                    Toxic Path:
+                  </span>
+                  {activeScenario?.id === "entra-mail-webhook-sp"
+                    ? lens === "plain"
+                      ? "Email → All Inboxes → Outside Web"
+                      : "SMTP → Mail.ReadWrite → Ext Webhook"
+                    : activeScenario?.id === "mcp-ops-copilot-manifest"
+                      ? lens === "plain"
+                        ? "Open Port → Host Shell → Live DB"
+                        : "Unauth SSE → execute_shell → Prod DDL"
+                      : lens === "plain"
+                        ? "Broad Read → Unchecked Exit"
+                        : "Over-Scoped Role → External Egress"}
+                </div>
+              )}
 
               <p className="mt-3 font-ui text-xs leading-relaxed text-[var(--ink-birch-secondary)]">
                 {copy?.orbitalCaption ||
@@ -1658,12 +2320,19 @@ export function AuditorDashboard({
                   FIG 2 · SEQUENCE DIAGRAM
                 </span>
                 <h2 className="font-heading text-xl font-bold sm:text-2xl">
-                  {copy?.storyboardTitle || "3-Step Access & Egress Flow"}
+                  {copy?.storyboardTitle ||
+                    (lens === "plain"
+                      ? "Trace the Risk Path"
+                      : "Analyze Blast-Radius Flow")}
                 </h2>
               </div>
             </div>
             <span className="rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)] px-3 py-1 font-mono text-[11px] text-[var(--ink-secondary)]">
-              3-STEP FLOW
+              {lens === "plain"
+                ? "3-STEP STORY"
+                : effectiveCrit
+                  ? "3-STAGE KILL-CHAIN"
+                  : "VERIFIED FLOW"}
             </span>
           </div>
 
@@ -1707,12 +2376,21 @@ export function AuditorDashboard({
             <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] pb-4">
               <div className="flex items-center gap-2.5">
                 <span className="step-pin">3</span>
+                <Image
+                  src={HARDWARE_ASSETS.keyToken.src}
+                  alt={HARDWARE_ASSETS.keyToken.alt}
+                  width={40}
+                  height={40}
+                  className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
+                />
                 <div>
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
                     FIG 3 · ASSIGNED KEYS
                   </span>
                   <h2 className="font-heading text-xl font-bold">
-                    What This Bot Carries
+                    {lens === "plain"
+                      ? "Inspect Assigned Keys"
+                      : "Audit Credentials & Scopes"}
                   </h2>
                 </div>
               </div>
@@ -1747,21 +2425,30 @@ export function AuditorDashboard({
 
             {leftPane === "summary" ? (
               <div className="space-y-5">
-                {/* Bot Passport Card */}
-                <div className="birch-panel flex items-center justify-between gap-4 p-4">
+                {/* Interactive 3D Dual-State Containment Chamber */}
+                <ContainmentChamber3D
+                  isExposed={effectiveCrit}
+                  lens={lens}
+                  isDark={isDark}
+                />
+
+                {/* Bot Passport Card — elevated floating plinth */}
+                <div className="floating-plinth flex items-center justify-between gap-4 bg-[var(--surface-birch)] p-4">
                   <div className="flex min-w-0 items-center gap-3.5">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] shadow-xs">
-                      <ShieldCheck
-                        className="h-5 w-5"
-                        style={{ color: accentColor }}
-                        aria-hidden="true"
+                    <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-1 shadow-xs">
+                      <Image
+                        src={activeAsset.src}
+                        alt={activeAsset.alt}
+                        width={44}
+                        height={44}
+                        className="hardware-icon-float h-11 w-11 object-contain select-none"
                       />
                     </div>
                     <div className="min-w-0">
                       <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
                         {copy?.botSerial || "UNIT // CUSTOM"}
                       </div>
-                      <div className="truncate font-heading text-base font-bold leading-tight">
+                      <div className="font-heading text-base font-bold leading-tight">
                         {copy?.botName || customDisplayName}
                       </div>
                       <span
@@ -1787,18 +2474,134 @@ export function AuditorDashboard({
                   </div>
                 </div>
 
+                {/* NHI Lifecycle & Hygiene Metadata Grid (lens-aware labels) */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="nordic-subcard p-3">
+                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      {lens === "plain" ? "Owning Team" : "owner_team"}
+                    </div>
+                    <div
+                      className="mt-1 truncate font-mono text-[11px] font-bold"
+                      style={{
+                        color:
+                          result.nhiHygiene.isOrphaned && !lockdownSimulated
+                            ? "var(--signal-red-text)"
+                            : "var(--ink)",
+                      }}
+                    >
+                      {lockdownSimulated
+                        ? lens === "plain"
+                          ? "Security Team"
+                          : "assigned-iam-team"
+                        : result.nhiHygiene.isOrphaned
+                          ? lens === "plain"
+                            ? "None Assigned"
+                            : "ORPHANED"
+                          : result.nhiHygiene.ownerTeam}
+                    </div>
+                  </div>
+                  <div className="nordic-subcard p-3">
+                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      {lens === "plain" ? "Sign-In Type" : "credential_type"}
+                    </div>
+                    <div
+                      className="mt-1 truncate font-mono text-[11px] font-bold"
+                      style={{
+                        color:
+                          !lockdownSimulated &&
+                          /(static|none_unauth)/i.test(result.nhiHygiene.credentialType)
+                            ? "var(--signal-red-text)"
+                            : "var(--signal-green)",
+                      }}
+                    >
+                      {lockdownSimulated
+                        ? lens === "plain"
+                          ? "Auto Badge"
+                          : "oidc_federated"
+                        : lens === "plain"
+                          ? /none_unauth/i.test(result.nhiHygiene.credentialType)
+                            ? "No Sign-In"
+                            : /static/i.test(result.nhiHygiene.credentialType)
+                              ? "Saved Password"
+                              : "Auto Badge"
+                          : result.nhiHygiene.credentialType}
+                    </div>
+                  </div>
+                  <div className="nordic-subcard p-3">
+                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      {lens === "plain" ? "Key Lifetime" : "token_ttl_minutes"}
+                    </div>
+                    <div
+                      className="mt-1 font-mono text-[11px] font-bold tabular-nums"
+                      style={{
+                        color:
+                          !lockdownSimulated &&
+                          (result.nhiHygiene.tokenTtlMinutes === null ||
+                            result.nhiHygiene.tokenTtlMinutes === 0 ||
+                            result.nhiHygiene.tokenTtlMinutes > 60)
+                            ? "var(--signal-red-text)"
+                            : "var(--signal-green)",
+                      }}
+                    >
+                      {lockdownSimulated
+                        ? lens === "plain"
+                          ? "1 Hour"
+                          : "60m max"
+                        : result.nhiHygiene.tokenTtlMinutes === 0
+                          ? lens === "plain"
+                            ? "Never Expires"
+                            : "0 (open)"
+                          : result.nhiHygiene.tokenTtlMinutes !== null
+                            ? lens === "plain"
+                              ? result.nhiHygiene.tokenTtlMinutes >= 1440
+                                ? `${Math.round(result.nhiHygiene.tokenTtlMinutes / 1440)} Days`
+                                : `${result.nhiHygiene.tokenTtlMinutes} Min`
+                              : `${result.nhiHygiene.tokenTtlMinutes.toLocaleString()}m`
+                            : lens === "plain"
+                              ? "Not Set"
+                              : "unset"}
+                    </div>
+                  </div>
+                  <div className="nordic-subcard p-3">
+                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
+                      {lens === "plain" ? "Human Approval" : "human_in_the_loop"}
+                    </div>
+                    <div
+                      className="mt-1 font-mono text-[11px] font-bold"
+                      style={{
+                        color:
+                          lockdownSimulated || result.nhiHygiene.humanInTheLoop
+                            ? "var(--signal-green)"
+                            : "var(--signal-red-text)",
+                      }}
+                    >
+                      {lockdownSimulated || result.nhiHygiene.humanInTheLoop
+                        ? lens === "plain"
+                          ? "On (Required)"
+                          : "true"
+                        : lens === "plain"
+                          ? "Off (Auto-Run)"
+                          : "false"}
+                    </div>
+                  </div>
+                </div>
+
                 {/* Privilege Capacity Bar with Vertical Threshold Marker */}
                 <div className="nordic-subcard space-y-2.5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      PRIVILEGE CAPACITY
+                      {lens === "plain"
+                        ? "KEYS GRANTED VS. SAFE LIMIT"
+                        : "PRIVILEGE WATERLINE"}
                     </span>
                     <span
                       className="font-ui text-xs font-semibold"
                       style={{ color: accentColor }}
                     >
                       {lockdownSimulated
-                        ? "Within Least-Privilege Limit"
+                        ? lens === "plain"
+                          ? "Inside Safe Limit"
+                          : "Within Least-Privilege Baseline"
                         : copy?.waterlineLabel || `${result.toxicWarnings.length} Warnings`}
                     </span>
                   </div>
@@ -1908,7 +2711,13 @@ export function AuditorDashboard({
                                           : "var(--signal-green)",
                                     }}
                                   >
-                                    {tRisk ? "HIGH" : "SAFE"}
+                                    {lens === "plain"
+                                      ? tRisk
+                                        ? "RISKY"
+                                        : "SAFE"
+                                      : tRisk
+                                        ? "HIGH RISK"
+                                        : "SCOPED"}
                                   </span>
                                   <div className="flex items-center gap-1">
                                     {[1, 2, 3, 4].map((d) => (
@@ -1954,9 +2763,9 @@ export function AuditorDashboard({
                               className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ink)]"
                               aria-hidden="true"
                             />
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <div className="font-mono text-[10px] font-bold uppercase text-[var(--ink-secondary)]">
-                                DETAIL NOTE ·{" "}
+                                {lens === "plain" ? "WHY IT MATTERS" : "CONTROL NOTE"} ·{" "}
                                 {lens === "plain"
                                   ? activeTileInZone.labelPlain
                                   : activeTileInZone.labelEngineer}
@@ -1966,6 +2775,22 @@ export function AuditorDashboard({
                                   ? activeTileInZone.notePlain
                                   : activeTileInZone.noteEngineer}
                               </p>
+                              {lens === "engineer" &&
+                                (activeTileInZone.owaspTag ||
+                                  activeTileInZone.mitreTag) && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {activeTileInZone.owaspTag && (
+                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                        OWASP {activeTileInZone.owaspTag}
+                                      </span>
+                                    )}
+                                    {activeTileInZone.mitreTag && (
+                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                        MITRE {activeTileInZone.mitreTag}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                             </div>
                           </div>
                         )}
@@ -1975,8 +2800,8 @@ export function AuditorDashboard({
                 </div>
               </div>
             ) : (
-              /* Editable JSON Manifest View */
-              <div className="space-y-3">
+              /* Editable JSON Manifest View inside floating plinth container */
+              <div className="floating-plinth space-y-3 bg-[var(--surface-birch)] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="manifest-editor"
@@ -2103,37 +2928,48 @@ export function AuditorDashboard({
 
           {/* RIGHT 7 COLS: STEPS 4, 5, 6 */}
           <div className="space-y-8 lg:col-span-7">
-            {/* STEP 4: FIG 4 · POSTURE TELEMETRY */}
+            {/* STEP 4: FIG 4 · POSTURE TELEMETRY — Interactive 3D Architectural Containment Core */}
             <section className="nordic-card p-7 sm:p-8">
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hairline)] pb-5">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hairline)] pb-5">
                 <div className="flex items-center gap-2.5">
                   <span className="step-pin">4</span>
+                  <Image
+                    src={HARDWARE_ASSETS.agentCore.src}
+                    alt={HARDWARE_ASSETS.agentCore.alt}
+                    width={40}
+                    height={40}
+                    className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
+                  />
                   <div>
                     <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                      FIG 4 · POSTURE TELEMETRY
+                      FIG 4 · CONTAINMENT CORE 3D
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
-                      Four Safety Dimensions
+                      {lens === "plain"
+                        ? "Check Safety Dimensions"
+                        : "Evaluate Containment Core"}
                     </h2>
                   </div>
                 </div>
                 <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
-                  GREEN RING = SAFE TARGET
+                  {lens === "plain"
+                    ? "TALLER PILLAR = SAFER"
+                    : "HEIGHT = CONTROL MATURITY"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
-                <div className="flex items-center justify-center md:col-span-5">
-                  <PostureRadarFigure
-                    pillars={radarPillars}
-                    isCritical={isCritical}
-                    lockdownSimulated={lockdownSimulated}
-                  />
-                </div>
-                <div className="space-y-3 md:col-span-7">
+              <div className="space-y-5">
+                <SafetyDimensions3D
+                  dimensions={safetyDimensions}
+                  lockdownSimulated={lockdownSimulated}
+                  isDark={isDark}
+                />
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {pillarRows.map((p) => {
                     const risky = p.score >= 40 && !lockdownSimulated;
                     const barCol = risky ? "var(--signal-red)" : "var(--signal-green)";
+                    const textCol = risky ? "var(--signal-red-text)" : "var(--signal-green)";
                     return (
                       <div key={p.name} className="nordic-subcard space-y-2 p-3.5">
                         <div className="flex items-center justify-between">
@@ -2142,9 +2978,9 @@ export function AuditorDashboard({
                           </span>
                           <span
                             className="font-mono text-xs font-bold tabular-nums"
-                            style={{ color: barCol }}
+                            style={{ color: textCol }}
                           >
-                            {p.score}/100
+                            {p.score}/100 risk
                           </span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-birch)]">
@@ -2163,6 +2999,125 @@ export function AuditorDashboard({
                     );
                   })}
                 </div>
+
+                {/* Findings & Threat Traceability Badges (OWASP LLM / MITRE ATLAS / NIST AI RMF vs Plain English Categories) */}
+                {lockdownSimulated ? (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3"
+                    style={{
+                      backgroundColor: "var(--signal-green-bg)",
+                      borderColor: "var(--signal-green-border)",
+                      color: "var(--signal-green)",
+                    }}
+                  >
+                    <span className="font-ui text-xs font-semibold">
+                      {lens === "plain"
+                        ? "All flagged risks are closed in this lockdown preview."
+                        : "All OWASP LLM Top 10 & MITRE ATLAS findings mitigated in target state."}
+                    </span>
+                    <span className="font-mono text-[10.5px] font-bold uppercase">
+                      0 ACTIVE GAPS
+                    </span>
+                  </div>
+                ) : (
+                  result.toxicWarnings.length > 0 && (
+                    <div className="space-y-3 border-t border-[var(--hairline)] pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+                          {lens === "plain"
+                            ? "What Needs Fixing"
+                            : "GRC Traceability · OWASP LLM Top 10 & MITRE ATLAS"}
+                        </span>
+                        <span className="font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
+                          {result.toxicWarnings.length} finding
+                          {result.toxicWarnings.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {result.toxicWarnings.map((w) => {
+                          const isCritW = w.severity === "Critical";
+                          const isLowW = w.severity === "Low";
+                          const toneFg = isLowW
+                            ? "var(--signal-green)"
+                            : isCritW
+                              ? "var(--signal-red-text)"
+                              : "var(--signal-amber-text)";
+                          const toneBg = isLowW
+                            ? "var(--signal-green-bg)"
+                            : isCritW
+                              ? "var(--signal-red-bg)"
+                              : "var(--signal-amber-bg)";
+                          const toneBorder = isLowW
+                            ? "var(--signal-green-border)"
+                            : isCritW
+                              ? "var(--signal-red-border)"
+                              : "var(--signal-amber-border)";
+                          const plainCopy = plainFindingCopy(w);
+
+                          return (
+                            <div key={w.id} className="nordic-subcard p-3.5">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="font-heading text-sm font-bold text-[var(--ink)]">
+                                  {lens === "engineer" && (
+                                    <span className="mr-2 font-mono text-[11px] font-semibold text-[var(--ink-secondary)]">
+                                      {w.id}
+                                    </span>
+                                  )}
+                                  {lens === "plain" ? plainCopy.headline : w.title}
+                                </div>
+                                <span
+                                  className="shrink-0 rounded-[4px] border px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase"
+                                  style={{
+                                    color: toneFg,
+                                    backgroundColor: toneBg,
+                                    borderColor: toneBorder,
+                                  }}
+                                >
+                                  {w.severity}
+                                </span>
+                              </div>
+
+                              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                                {lens === "plain"
+                                  ? plainCopy.summary
+                                  : w.attackScenario}
+                              </p>
+
+                              {/* Lens-aware framework / business risk tags */}
+                              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                {lens === "plain" ? (
+                                  <span
+                                    className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-medium"
+                                    style={{
+                                      color: "var(--ink)",
+                                      backgroundColor: "var(--surface)",
+                                      borderColor: "var(--hairline-strong)",
+                                    }}
+                                  >
+                                    {w.businessRiskCategory}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                      OWASP {w.owaspTag}
+                                    </span>
+                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                      MITRE {w.mitreAtlasTag}
+                                    </span>
+                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                      NIST {w.nistTag}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                )}
               </div>
             </section>
 
@@ -2170,53 +3125,186 @@ export function AuditorDashboard({
             <section
               ref={fixSectionRef}
               id="remediation-section"
-              className="nordic-card space-y-6 p-7 sm:p-8"
+              className={`nordic-card space-y-6 p-7 sm:p-8 ${
+                lockdownSimulated ? "lockdown-card-active" : ""
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-5">
                 <div className="flex items-center gap-2.5">
                   <span className="step-pin">5</span>
+                  <Image
+                    src={HARDWARE_ASSETS.vaultLock.src}
+                    alt={HARDWARE_ASSETS.vaultLock.alt}
+                    width={40}
+                    height={40}
+                    className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
+                  />
                   <div>
                     <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                      FIG 5 · LEAST-PRIVILEGE FIX
+                      FIG 5 · LOCKDOWN SIMULATOR
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
-                      Lock Down Permissions
+                      {lens === "plain"
+                        ? "Lock Down Permissions"
+                        : "Simulate Least-Privilege Lockdown"}
                     </h2>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLockdownSimulated((prev) => {
-                      const next = !prev;
-                      showToast(
-                        next
-                          ? "Previewing locked-down least-privilege posture."
-                          : "Returned to current configuration."
-                      );
-                      return next;
-                    });
-                  }}
-                  aria-pressed={lockdownSimulated}
-                  className="min-h-[42px] cursor-pointer rounded-full px-4 py-2 font-ui text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
-                  style={{
-                    backgroundColor: lockdownSimulated
-                      ? "var(--ink)"
-                      : "var(--signal-green)",
-                    color: lockdownSimulated
-                      ? "var(--surface)"
-                      : "var(--signal-green-ink)",
-                  }}
-                >
-                  {lockdownSimulated
-                    ? "Reset to Current Posture"
-                    : "Preview Locked-Down State"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLockdownSimulated((prev) => {
+                        const next = !prev;
+                        showToast(
+                          next
+                            ? lens === "plain"
+                              ? "Showing safe locked-down preview."
+                              : "Simulated least-privilege target policy."
+                            : lens === "plain"
+                              ? "Returned to current bot setup."
+                              : "Restored standing granted permissions."
+                        );
+                        return next;
+                      });
+                    }}
+                    aria-pressed={lockdownSimulated}
+                    className="min-h-[40px] cursor-pointer rounded-full px-4 py-2 font-ui text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
+                    style={{
+                      backgroundColor: lockdownSimulated
+                        ? "var(--ink)"
+                        : "var(--signal-green)",
+                      color: lockdownSimulated
+                        ? "var(--surface)"
+                        : "var(--signal-green-ink)",
+                    }}
+                  >
+                    {lockdownSimulated
+                      ? lens === "plain"
+                        ? "Show Current Setup"
+                        : "Restore Standing Grants"
+                      : lens === "plain"
+                        ? "Preview Safe Lockdown"
+                        : "Simulate Lockdown"}
+                  </button>
+                  <CopyButton
+                    text={activePolicyCode}
+                    label="Copy Remediated Policy"
+                    copiedLabel="Policy Copied"
+                    ariaLabel="Copy Remediated Policy"
+                    variant="secondary"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDownloadAuditReport}
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-ui text-xs font-semibold transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      color: "var(--ink)",
+                      borderColor: "var(--hairline-strong)",
+                    }}
+                  >
+                    <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Download Audit Report (.md)</span>
+                  </button>
+                </div>
               </div>
 
+              {/* 30-Day Runtime Behavioral Drift & Unused Entitlement Telemetry */}
+              {(() => {
+                const usedCount =
+                  activeScenario?.id === "entra-mail-webhook-sp"
+                    ? 2
+                    : activeScenario?.id === "mcp-ops-copilot-manifest"
+                      ? 1
+                      : activeScenario?.id === "rag-readonly-sa"
+                        ? 2
+                        : Math.max(1, keptPills.length);
+                const grantedCount =
+                  activeScenario?.id === "entra-mail-webhook-sp"
+                    ? 14
+                    : activeScenario?.id === "mcp-ops-copilot-manifest"
+                      ? 9
+                      : activeScenario?.id === "rag-readonly-sa"
+                        ? 2
+                        : Math.max(usedCount, removedPills.length + keptPills.length);
+                const effectiveGranted = lockdownSimulated ? usedCount : grantedCount;
+                const bloatPct = Math.round(
+                  ((effectiveGranted - usedCount) / Math.max(1, effectiveGranted)) * 100
+                );
+                const usedPct = Math.round(
+                  (usedCount / Math.max(1, effectiveGranted)) * 100
+                );
+                return (
+                  <div className="nordic-subcard p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                        {lens === "plain"
+                          ? "Keys Actually Used · Last 30 Days"
+                          : "30d Runtime Usage vs. Standing Grants"}
+                      </span>
+                      <span
+                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-bold"
+                        style={{
+                          color:
+                            bloatPct > 0
+                              ? "var(--signal-red-text)"
+                              : "var(--signal-green)",
+                          backgroundColor:
+                            bloatPct > 0
+                              ? "var(--signal-red-bg)"
+                              : "var(--signal-green-bg)",
+                          borderColor:
+                            bloatPct > 0
+                              ? "var(--signal-red-border)"
+                              : "var(--signal-green-border)",
+                        }}
+                      >
+                        {lens === "plain"
+                          ? `${bloatPct}% unused keys`
+                          : `${bloatPct}% entitlement bloat`}
+                      </span>
+                    </div>
+                    <div className="mt-2 font-heading text-sm font-bold text-[var(--ink)]">
+                      {lens === "plain"
+                        ? `${usedCount} of ${effectiveGranted} keys actually used this month`
+                        : `${usedCount} of ${effectiveGranted} granted scopes actively invoked in 30d`}
+                    </div>
+                    <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-birch)]">
+                      <div
+                        className="iso-transition h-full transition-all duration-500"
+                        style={{
+                          width: `${usedPct}%`,
+                          backgroundColor: "var(--signal-green)",
+                        }}
+                      />
+                      <div
+                        className="iso-transition h-full transition-all duration-500"
+                        style={{
+                          width: `${100 - usedPct}%`,
+                          backgroundColor: "var(--signal-red)",
+                        }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-secondary)]">
+                      <span>
+                        ■ {lens === "plain" ? "Used" : "Observed"} ({usedCount})
+                      </span>
+                      <span>
+                        ■{" "}
+                        {lens === "plain"
+                          ? "Unused extras"
+                          : "Unused standing grants"}{" "}
+                        ({effectiveGranted - usedCount})
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Key-Shaving Hardware Visual */}
-              <div className="birch-panel flex flex-wrap items-center gap-4 p-5">
+              <div className="floating-plinth flex flex-wrap items-center gap-4 bg-[var(--surface-birch)] p-5">
                 <KeyShavingGraphic effectiveSafe={effectiveSafe} />
                 <div className="min-w-[200px] flex-1">
                   <div
@@ -2228,13 +3316,21 @@ export function AuditorDashboard({
                     }}
                   >
                     {effectiveSafe
-                      ? "LEAST-PRIVILEGE PROFILE ACTIVE"
-                      : "KEY-SCOPING & PERIMETER LOCKDOWN"}
+                      ? lens === "plain"
+                        ? "SAFE KEYS ACTIVE"
+                        : "LEAST-PRIVILEGE PROFILE ACTIVE"
+                      : lens === "plain"
+                        ? "TRIM EXTRA MASTER KEYS"
+                        : "ENTITLEMENT DOWNSCOPE & EGRESS LOCK"}
                   </div>
                   <div className="mt-0.5 font-heading text-base font-bold sm:text-lg">
                     {effectiveSafe
-                      ? "Master permissions trimmed to a single scoped access lock."
-                      : "Trim excessive master key teeth & seal unverified external exits."}
+                      ? lens === "plain"
+                        ? "Extra master keys are cut away; only the safe lock remains."
+                        : "Standing app roles trimmed to scoped read-only bindings."
+                      : lens === "plain"
+                        ? "Remove unused master keys and block unapproved outside links."
+                        : "Revoke over-broad scopes, rotate static secrets to OIDC, and seal egress."}
                   </div>
                 </div>
               </div>
@@ -2244,13 +3340,14 @@ export function AuditorDashboard({
                 <div className="nordic-subcard space-y-2 p-4">
                   <div className="flex items-center justify-between">
                     <span className="font-heading text-sm font-bold">
-                      Current Configuration
+                      {lens === "plain" ? "Before Fix" : "Current Standing Grants"}
                     </span>
                     <span
                       className="font-mono text-xs font-bold"
                       style={{ color: "var(--signal-red)" }}
                     >
-                      {removedPills.length + keptPills.length} Keys
+                      {removedPills.length + keptPills.length}{" "}
+                      {lens === "plain" ? "Keys" : "Scopes"}
                     </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[var(--surface-birch)]">
@@ -2266,13 +3363,16 @@ export function AuditorDashboard({
                 <div className="nordic-subcard space-y-2 p-4">
                   <div className="flex items-center justify-between">
                     <span className="font-heading text-sm font-bold">
-                      Recommended Configuration
+                      {lens === "plain" ? "After Fix" : "Remediated Target"}
                     </span>
                     <span
                       className="font-mono text-xs font-bold"
                       style={{ color: "var(--signal-green)" }}
                     >
-                      {keptPills.length} Safe Key{keptPills.length === 1 ? "" : "s"}
+                      {keptPills.length}{" "}
+                      {lens === "plain"
+                        ? `Safe Key${keptPills.length === 1 ? "" : "s"}`
+                        : `Scoped Grant${keptPills.length === 1 ? "" : "s"}`}
                     </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[var(--surface-birch)]">
@@ -2294,7 +3394,7 @@ export function AuditorDashboard({
                     className="font-mono text-[10px] font-bold uppercase"
                     style={{ color: "var(--signal-red-text)" }}
                   >
-                    PERMISSIONS REMOVED
+                    {lens === "plain" ? "KEYS REMOVED" : "REVOKED CAPABILITIES"}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {removedPills.map((item) => (
@@ -2319,7 +3419,9 @@ export function AuditorDashboard({
                     className="font-mono text-[10px] font-bold uppercase"
                     style={{ color: "var(--signal-green)" }}
                   >
-                    SAFE CONTROLS RETAINED
+                    {lens === "plain"
+                      ? "SAFE CONTROLS KEPT"
+                      : "RETAINED LEAST-PRIVILEGE CONTROLS"}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {keptPills.map((item) => (
@@ -2337,6 +3439,74 @@ export function AuditorDashboard({
                   </div>
                 </div>
               </div>
+
+              {/* Multi-Target Policy-as-Code Export (JSON / OPA Rego / MCP Gateway) */}
+              {(() => {
+                const activeLabel =
+                  policyTab === "json"
+                    ? "Copy JSON"
+                    : policyTab === "rego"
+                      ? "Copy OPA Rego"
+                      : "Copy MCP Guardrail";
+                return (
+                  <div className="floating-plinth overflow-hidden bg-[var(--surface-birch)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] px-4 py-3">
+                      <div className="space-y-1.5">
+                        <div className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ink-birch-secondary)]">
+                          {lens === "plain"
+                            ? "Ready-to-Use Safe Policy"
+                            : "Multi-Target Policy-as-Code Export"}
+                        </div>
+                        <div
+                          role="tablist"
+                          aria-label="Policy export format"
+                          className="segmented-pill inline-flex flex-wrap items-center gap-0.5"
+                        >
+                          {(
+                            [
+                              { id: "json", label: "IAM / MCP JSON" },
+                              { id: "rego", label: "OPA Rego" },
+                              { id: "mcp", label: "MCP Guardrail" },
+                            ] as { id: PolicyFormat; label: string }[]
+                          ).map((tab) => {
+                            const selected = policyTab === tab.id;
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                onClick={() => setPolicyTab(tab.id)}
+                                className={`segmented-item min-h-[34px] cursor-pointer px-2.5 py-1 font-ui text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0 ${
+                                  selected
+                                    ? "segmented-item-active"
+                                    : "text-[var(--ink-birch-secondary)] hover:text-[var(--ink)]"
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <CopyButton
+                        text={activePolicyCode}
+                        label={activeLabel}
+                        copiedLabel="Policy Copied"
+                        ariaLabel={activeLabel}
+                        variant="primary"
+                      />
+                    </div>
+                    <pre
+                      tabIndex={0}
+                      className="max-h-[270px] overflow-auto rounded-b-[17px] p-4 font-mono text-[11.5px] leading-relaxed text-[#F5F5F7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)]"
+                      style={{ backgroundColor: "var(--surface-code)" }}
+                    >
+                      <code>{activePolicyCode}</code>
+                    </pre>
+                  </div>
+                );
+              })()}
 
               {/* Collapsible Automated Remediation Script (valid accessible sibling controls — zero nested interactive elements!) */}
               <div className="border-t border-[var(--hairline)] pt-4">
@@ -2392,13 +3562,19 @@ export function AuditorDashboard({
                       FIG 6 · COMPLIANCE CHECKLIST
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
-                      Security Standards Alignment
+                      {lens === "plain"
+                        ? "Verify Compliance Status"
+                        : "Cross-Walk Control Coverage"}
                     </h2>
                   </div>
                 </div>
-                <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
-                  OWASP · NIST · ISO · SOC 2
-                </span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
+                    {lens === "plain"
+                      ? "SECURITY STANDARDS"
+                      : "OWASP · MITRE ATLAS · NIST · ISO · SOC 2"}
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2412,14 +3588,23 @@ export function AuditorDashboard({
                         {c.code}
                       </span>
                       <span
-                        className="rounded-full px-2.5 py-0.5 font-ui text-[11px] font-semibold"
+                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-bold"
                         style={{
-                          backgroundColor: c.pass
-                            ? "var(--signal-green-bg)"
-                            : "var(--signal-red-bg)",
-                          color: c.pass
-                            ? "var(--signal-green)"
-                            : "var(--signal-red-text)",
+                          backgroundColor: !c.pass
+                            ? "var(--signal-red-bg)"
+                            : lockdownSimulated
+                              ? "var(--signal-green-bg)"
+                              : "var(--surface-birch)",
+                          borderColor: !c.pass
+                            ? "var(--signal-red-border)"
+                            : lockdownSimulated
+                              ? "var(--signal-green-border)"
+                              : "var(--hairline-strong)",
+                          color: !c.pass
+                            ? "var(--signal-red-text)"
+                            : lockdownSimulated
+                              ? "var(--signal-green)"
+                              : "var(--ink-secondary)",
                         }}
                       >
                         {c.pass ? "PASS" : "FAIL"}
@@ -2432,6 +3617,16 @@ export function AuditorDashboard({
                       <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
                         {c.desc}
                       </p>
+                      {lens === "engineer" && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                            {c.owaspTag}
+                          </span>
+                          <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                            {c.mitreTag}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

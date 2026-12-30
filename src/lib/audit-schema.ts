@@ -23,6 +23,33 @@ export const frameworkNameSchema = z.enum([
   "NIST AI RMF",
 ]);
 
+export const nhiHygieneSchema = z.object({
+  ownerTeam: z
+    .string()
+    .nullable()
+    .describe("Accountable team from owner_team, or null if orphaned"),
+  isOrphaned: z
+    .boolean()
+    .describe("True if owner_team is missing, null, or unassigned"),
+  credentialType: z
+    .string()
+    .describe(
+      "Normalized credential mechanism such as static_client_secret, oidc_federated_ephemeral, or none_unauthenticated_sse"
+    ),
+  tokenTtlMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .nullable()
+    .describe("Token/secret lifetime in minutes (0 if non-expiring/open)"),
+  humanInTheLoop: z
+    .boolean()
+    .describe("Whether human-in-the-loop approval is enforced on write scopes"),
+  hygieneSummary: z
+    .string()
+    .describe("Short evaluation of ownership, credential TTL, and HITL hygiene"),
+});
+
 export const toxicWarningSchema = z.object({
   id: z.string().describe("Short stable finding ID such as TW-01"),
   title: z.string().describe("Concise headline of the toxic permission risk"),
@@ -36,6 +63,20 @@ export const toxicWarningSchema = z.object({
   recommendation: z
     .string()
     .describe("Actionable fix to break the toxic combination"),
+  owaspTag: z
+    .string()
+    .describe("OWASP LLM Top 10 mapping tag, e.g. LLM06: Excessive Agency"),
+  mitreAtlasTag: z
+    .string()
+    .describe("MITRE ATLAS technique tag, e.g. AML.T0051: LLM Prompt Injection"),
+  nistTag: z
+    .string()
+    .describe("NIST AI RMF control tag, e.g. MANAGE 2.2"),
+  businessRiskCategory: z
+    .string()
+    .describe(
+      "Plain-English business risk category label, e.g. Data Theft Risk or Missing Oversight"
+    ),
 });
 
 export const controlMappingSchema = z.object({
@@ -88,6 +129,11 @@ export const remediationSchema = z.object({
     .describe(
       "Ready-to-review downscoped JSON policy/manifest or PowerShell script"
     ),
+  remediatedManifestJson: z
+    .string()
+    .describe(
+      "Valid pretty-printed JSON manifest showing exact downscoped permissions with enforced token_ttl_minutes (<= 60), oidc_federated_ephemeral credential_type, owner_team assigned, and human_in_the_loop: true"
+    ),
   removedPermissions: z
     .array(z.string())
     .describe("Permissions or capabilities revoked or restricted"),
@@ -111,6 +157,7 @@ export const auditResultSchema = z.object({
   blastRadiusSummary: z
     .string()
     .describe("Worst-case operational or data exposure impact in 1-2 sentences"),
+  nhiHygiene: nhiHygieneSchema,
   scoreBreakdown: z
     .array(scoreDimensionSchema)
     .min(3)
@@ -135,6 +182,7 @@ export const auditResultSchema = z.object({
 });
 
 export type AuditResult = z.infer<typeof auditResultSchema>;
+export type NhiHygiene = z.infer<typeof nhiHygieneSchema>;
 export type ToxicWarning = z.infer<typeof toxicWarningSchema>;
 export type ControlMapping = z.infer<typeof controlMappingSchema>;
 export type RiskLevel = z.infer<typeof riskLevelSchema>;

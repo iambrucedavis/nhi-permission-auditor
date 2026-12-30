@@ -2,6 +2,8 @@
 
 import React from "react";
 export { AccessTopology3D as AccessTopologyFigure } from "./AccessTopology3D";
+export { SafetyDimensions3D } from "./SafetyDimensions3D";
+export { ContainmentChamber3D } from "./ContainmentChamber3D";
 
 interface IsoCubeProps {
   cx: number;
@@ -95,91 +97,205 @@ export function SequenceIllustration({
 
   if (index === 0) {
     return (
-      <svg
-        className="h-40 w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface-birch)]"
-        viewBox="0 0 320 160"
-        fill="none"
-        aria-hidden="true"
-      >
-        <IsoCube
-          cx={82}
-          cy={74}
-          w={28}
-          h={16}
-          topFill={pal.seqTop}
-          leftFill={pal.seqLeft}
-          rightFill={pal.seqRight}
-          stroke={pal.stroke}
-        />
-        <text
-          x="82"
-          y="114"
-          textAnchor="middle"
-          fill={pal.stroke}
-          style={{
-            fontFamily: "var(--font-mono), Geist Mono, monospace",
-            fontSize: "9.5px",
-            fontWeight: 600,
-          }}
+      <div className="rounded-[14px] border border-[var(--hairline)] bg-[var(--surface-birch)] p-1">
+        <svg
+          className="h-40 w-full overflow-visible rounded-[10px] bg-[var(--surface-birch)]"
+          viewBox="0 0 320 160"
+          fill="none"
+          aria-hidden="true"
         >
-          {isCritical ? "UNTRUSTED INPUT" : "VERIFIED QUERY"}
-        </text>
+          <g className="graphic-hover-a svg-cast-shadow-soft">
+            <IsoCube
+              cx={82}
+              cy={74}
+              w={28}
+              h={16}
+              topFill={pal.seqTop}
+              leftFill={pal.seqLeft}
+              rightFill={pal.seqRight}
+              stroke={pal.stroke}
+            />
+          </g>
+          <text
+            x="82"
+            y="116"
+            textAnchor="middle"
+            fill={pal.stroke}
+            style={{
+              fontFamily: "var(--font-mono), Geist Mono, monospace",
+              fontSize: "9.5px",
+              fontWeight: 600,
+            }}
+          >
+            {isCritical ? "UNTRUSTED INPUT" : "VERIFIED QUERY"}
+          </text>
 
-        <path
-          d="M118 76 L194 76"
-          stroke={signal}
-          strokeWidth="2.2"
-          className="iso-flow"
-        />
-        <polygon points="192,71 202,76 192,81" fill={signal} />
+          <path
+            d="M118 76 L194 76"
+            stroke={signal}
+            strokeWidth="2.2"
+            className="iso-flow"
+          />
+          <polygon points="192,71 202,76 192,81" fill={signal} />
 
-        <IsoCube
-          cx={236}
-          cy={72}
-          w={32}
-          h={18}
-          topFill={signal}
-          leftFill={pal.seqLeft}
-          rightFill={pal.seqRight}
-          stroke={pal.stroke}
-        />
-        <text
-          x="236"
-          y="114"
-          textAnchor="middle"
-          fill={pal.stroke}
-          style={{
-            fontFamily: "var(--font-mono), Geist Mono, monospace",
-            fontSize: "9.5px",
-            fontWeight: 600,
-          }}
-        >
-          AI AGENT UNIT
-        </text>
-      </svg>
+          <g className="graphic-hover-b svg-cast-shadow">
+            <IsoCube
+              cx={236}
+              cy={72}
+              w={32}
+              h={18}
+              topFill={signal}
+              leftFill={pal.seqLeft}
+              rightFill={pal.seqRight}
+              stroke={pal.stroke}
+            />
+          </g>
+          <text
+            x="236"
+            y="116"
+            textAnchor="middle"
+            fill={pal.stroke}
+            style={{
+              fontFamily: "var(--font-mono), Geist Mono, monospace",
+              fontSize: "9.5px",
+              fontWeight: 600,
+            }}
+          >
+            AI AGENT UNIT
+          </text>
+        </svg>
+      </div>
     );
   }
 
   if (index === 1) {
     return (
+      <div className="rounded-[14px] border border-[var(--hairline)] bg-[var(--surface-birch)] p-1">
+        <svg
+          className="h-40 w-full overflow-visible rounded-[10px] bg-[var(--surface-birch)]"
+          viewBox="0 0 320 160"
+          fill="none"
+          aria-hidden="true"
+        >
+          <g className="graphic-hover-b svg-cast-shadow">
+            <IsoCube
+              cx={80}
+              cy={74}
+              w={30}
+              h={18}
+              topFill={signal}
+              leftFill={pal.seqLeft}
+              rightFill={pal.seqRight}
+              stroke={pal.stroke}
+            />
+          </g>
+          <text
+            x="80"
+            y="118"
+            textAnchor="middle"
+            fill={pal.stroke}
+            style={{
+              fontFamily: "var(--font-mono), Geist Mono, monospace",
+              fontSize: "9.5px",
+              fontWeight: 600,
+            }}
+          >
+            AI AGENT UNIT
+          </text>
+
+          <path
+            d="M116 64 L196 46"
+            stroke={signal}
+            strokeWidth="2"
+            className="iso-flow"
+          />
+          <path
+            d="M116 84 L196 102"
+            stroke={isCritical ? signal : pal.stroke}
+            strokeOpacity={isCritical ? 1 : 0.25}
+            strokeWidth="2"
+            className={isCritical ? "iso-flow" : undefined}
+            strokeDasharray={!isCritical ? "3 3" : undefined}
+          />
+
+          <g className="graphic-hover-a svg-cast-shadow-soft">
+            <IsoCube
+              cx={234}
+              cy={38}
+              w={24}
+              h={12}
+              topFill={isCritical ? signal : pal.green}
+              leftFill={pal.seqLeft}
+              rightFill={pal.seqRight}
+              stroke={pal.stroke}
+            />
+          </g>
+          <text
+            x="234"
+            y="77"
+            textAnchor="middle"
+            fill={pal.stroke}
+            style={{
+              fontFamily: "var(--font-mono), Geist Mono, monospace",
+              fontSize: "9px",
+              fontWeight: 600,
+            }}
+          >
+            {isCritical ? "ALL DATA OPEN" : "KB ONLY"}
+          </text>
+
+          <g className="graphic-hover-c svg-cast-shadow-soft">
+            <IsoCube
+              cx={234}
+              cy={102}
+              w={24}
+              h={12}
+              topFill={isCritical ? signal : pal.seqTop}
+              leftFill={pal.seqLeft}
+              rightFill={pal.seqRight}
+              stroke={pal.stroke}
+            />
+          </g>
+          <text
+            x="234"
+            y="141"
+            textAnchor="middle"
+            fill={pal.stroke}
+            style={{
+              fontFamily: "var(--font-mono), Geist Mono, monospace",
+              fontSize: "9px",
+              fontWeight: 600,
+            }}
+          >
+            {isCritical ? "PRIVILEGED DB" : "VAULT LOCKED"}
+          </text>
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-[14px] border border-[var(--hairline)] bg-[var(--surface-birch)] p-1">
       <svg
-        className="h-40 w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface-birch)]"
+        className="h-40 w-full overflow-visible rounded-[10px] bg-[var(--surface-birch)]"
         viewBox="0 0 320 160"
         fill="none"
         aria-hidden="true"
       >
-        <IsoCube
-          cx={80}
-          cy={74}
-          w={30}
-          h={18}
-          topFill={signal}
-          leftFill={pal.seqLeft}
-          rightFill={pal.seqRight}
-          stroke={pal.stroke}
-        />
+        <g className="graphic-hover-a svg-cast-shadow-soft">
+          <IsoCube
+            cx={74}
+            cy={74}
+            w={28}
+            h={16}
+            topFill={pal.seqTop}
+            leftFill={pal.seqLeft}
+            rightFill={pal.seqRight}
+            stroke={pal.stroke}
+          />
+        </g>
         <text
-          x="80"
+          x="74"
           y="116"
           textAnchor="middle"
           fill={pal.stroke}
@@ -189,200 +305,110 @@ export function SequenceIllustration({
             fontWeight: 600,
           }}
         >
-          AI AGENT UNIT
+          INTERNAL
         </text>
 
-        <path
-          d="M116 64 L196 46"
-          stroke={signal}
-          strokeWidth="2"
-          className="iso-flow"
-        />
-        <path
-          d="M116 84 L196 102"
-          stroke={isCritical ? signal : pal.stroke}
-          strokeOpacity={isCritical ? 1 : 0.25}
-          strokeWidth="2"
-          className={isCritical ? "iso-flow" : undefined}
-          strokeDasharray={!isCritical ? "3 3" : undefined}
-        />
-
-        <IsoCube
-          cx={234}
-          cy={38}
-          w={24}
-          h={12}
-          topFill={isCritical ? signal : pal.green}
-          leftFill={pal.seqLeft}
-          rightFill={pal.seqRight}
-          stroke={pal.stroke}
+        {/* Perimeter Boundary Plane */}
+        <line
+          x1="160"
+          y1="22"
+          x2="160"
+          y2="138"
+          stroke={isCritical ? pal.red : pal.green}
+          strokeWidth="2.5"
+          strokeDasharray={isCritical ? "6 5" : undefined}
         />
         <text
-          x="234"
-          y="76"
+          x="160"
+          y="15"
           textAnchor="middle"
           fill={pal.stroke}
           style={{
             fontFamily: "var(--font-mono), Geist Mono, monospace",
-            fontSize: "9px",
-            fontWeight: 600,
+            fontSize: "8.5px",
+            fontWeight: 700,
           }}
         >
-          {isCritical ? "ALL DATA OPEN" : "KB ONLY"}
+          PERIMETER
         </text>
 
-        <IsoCube
-          cx={234}
-          cy={102}
-          w={24}
-          h={12}
-          topFill={isCritical ? signal : pal.seqTop}
-          leftFill={pal.seqLeft}
-          rightFill={pal.seqRight}
-          stroke={pal.stroke}
-        />
-        <text
-          x="234"
-          y="140"
-          textAnchor="middle"
-          fill={pal.stroke}
-          style={{
-            fontFamily: "var(--font-mono), Geist Mono, monospace",
-            fontSize: "9px",
-            fontWeight: 600,
-          }}
-        >
-          {isCritical ? "PRIVILEGED DB" : "VAULT LOCKED"}
-        </text>
+        {isCritical ? (
+          <>
+            <path
+              d="M108 76 L210 76"
+              stroke={pal.red}
+              strokeWidth="2.4"
+              className="iso-flow"
+            />
+            <polygon points="208,71 218,76 208,81" fill={pal.red} />
+            <g className="graphic-hover-c svg-cast-shadow">
+              <IsoCube
+                cx={248}
+                cy={74}
+                w={28}
+                h={16}
+                topFill={pal.red}
+                leftFill={pal.seqLeft}
+                rightFill={pal.seqRight}
+                stroke={pal.stroke}
+              />
+            </g>
+            <text
+              x="248"
+              y="116"
+              textAnchor="middle"
+              fill={pal.red}
+              style={{
+                fontFamily: "var(--font-mono), Geist Mono, monospace",
+                fontSize: "9.5px",
+                fontWeight: 700,
+              }}
+            >
+              EXTERNAL EXIT
+            </text>
+          </>
+        ) : (
+          <>
+            <path d="M108 76 L152 76" stroke={pal.green} strokeWidth="2.2" />
+            <g className="svg-cast-shadow-soft">
+              <circle cx="160" cy="76" r="10" fill={pal.green} />
+              <path
+                d="M156 76l3 3 5-5"
+                stroke="#FFF"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+            <g className="graphic-hover-c svg-cast-shadow-soft">
+              <IsoCube
+                cx={248}
+                cy={74}
+                w={28}
+                h={16}
+                topFill={pal.seqTop}
+                leftFill={pal.seqLeft}
+                rightFill={pal.seqRight}
+                stroke={pal.stroke}
+              />
+            </g>
+            <text
+              x="248"
+              y="116"
+              textAnchor="middle"
+              fill={pal.green}
+              style={{
+                fontFamily: "var(--font-mono), Geist Mono, monospace",
+                fontSize: "9.5px",
+                fontWeight: 700,
+              }}
+            >
+              EGRESS BLOCKED
+            </text>
+          </>
+        )}
       </svg>
-    );
-  }
-
-  return (
-    <svg
-      className="h-40 w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface-birch)]"
-      viewBox="0 0 320 160"
-      fill="none"
-      aria-hidden="true"
-    >
-      <IsoCube
-        cx={74}
-        cy={74}
-        w={28}
-        h={16}
-        topFill={pal.seqTop}
-        leftFill={pal.seqLeft}
-        rightFill={pal.seqRight}
-        stroke={pal.stroke}
-      />
-      <text
-        x="74"
-        y="114"
-        textAnchor="middle"
-        fill={pal.stroke}
-        style={{
-          fontFamily: "var(--font-mono), Geist Mono, monospace",
-          fontSize: "9.5px",
-          fontWeight: 600,
-        }}
-      >
-        INTERNAL
-      </text>
-
-      {/* Perimeter Boundary Plane */}
-      <line
-        x1="160"
-        y1="22"
-        x2="160"
-        y2="138"
-        stroke={isCritical ? pal.red : pal.green}
-        strokeWidth="2.5"
-        strokeDasharray={isCritical ? "6 5" : undefined}
-      />
-      <text
-        x="160"
-        y="15"
-        textAnchor="middle"
-        fill={pal.stroke}
-        style={{
-          fontFamily: "var(--font-mono), Geist Mono, monospace",
-          fontSize: "8.5px",
-          fontWeight: 700,
-        }}
-      >
-        PERIMETER
-      </text>
-
-      {isCritical ? (
-        <>
-          <path
-            d="M108 76 L210 76"
-            stroke={pal.red}
-            strokeWidth="2.4"
-            className="iso-flow"
-          />
-          <polygon points="208,71 218,76 208,81" fill={pal.red} />
-          <IsoCube
-            cx={248}
-            cy={74}
-            w={28}
-            h={16}
-            topFill={pal.red}
-            leftFill={pal.seqLeft}
-            rightFill={pal.seqRight}
-            stroke={pal.stroke}
-          />
-          <text
-            x="248"
-            y="114"
-            textAnchor="middle"
-            fill={pal.red}
-            style={{
-              fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
-              fontWeight: 700,
-            }}
-          >
-            EXTERNAL EXIT
-          </text>
-        </>
-      ) : (
-        <>
-          <path d="M108 76 L152 76" stroke={pal.green} strokeWidth="2.2" />
-          <circle cx="160" cy="76" r="10" fill={pal.green} />
-          <path
-            d="M156 76l3 3 5-5"
-            stroke="#FFF"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <IsoCube
-            cx={248}
-            cy={74}
-            w={28}
-            h={16}
-            topFill={pal.seqTop}
-            leftFill={pal.seqLeft}
-            rightFill={pal.seqRight}
-            stroke={pal.stroke}
-          />
-          <text
-            x="248"
-            y="114"
-            textAnchor="middle"
-            fill={pal.green}
-            style={{
-              fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
-              fontWeight: 700,
-            }}
-          >
-            EGRESS BLOCKED
-          </text>
-        </>
-      )}
-    </svg>
+    </div>
   );
 }
 
@@ -410,9 +436,9 @@ export function PostureRadarFigure({
   const [p0, p1, p2, p3] = radii;
 
   return (
-    <div className="birch-panel flex w-full items-center justify-center p-4">
+    <div className="floating-plinth flex w-full items-center justify-center bg-[var(--surface-birch)] p-4">
       <svg
-        className="h-56 w-56"
+        className="h-56 w-56 overflow-visible"
         viewBox="0 0 240 240"
         fill="none"
         role="img"
@@ -434,44 +460,46 @@ export function PostureRadarFigure({
         <line x1="120" y1="32" x2="120" y2="208" stroke="var(--hairline)" strokeWidth="1" />
         <line x1="32" y1="120" x2="208" y2="120" stroke="var(--hairline)" strokeWidth="1" />
 
-        <polygon
-          points={`120,${120 - p0} ${120 + p1},120 120,${120 + p2} ${120 - p3},120`}
-          fill={polyStroke}
-          fillOpacity="0.16"
-          stroke={polyStroke}
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-          className="iso-transition transition-all duration-500"
-        />
+        <g className="graphic-hover-b svg-cast-shadow-soft">
+          <polygon
+            points={`120,${120 - p0} ${120 + p1},120 120,${120 + p2} ${120 - p3},120`}
+            fill={polyStroke}
+            fillOpacity="0.18"
+            stroke={polyStroke}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+            className="iso-transition transition-all duration-500"
+          />
 
-        <circle
-          cx="120"
-          cy={120 - p0}
-          r="4"
-          fill={polyStroke}
-          className="iso-transition transition-all duration-500"
-        />
-        <circle
-          cx={120 + p1}
-          cy="120"
-          r="4"
-          fill={polyStroke}
-          className="iso-transition transition-all duration-500"
-        />
-        <circle
-          cx="120"
-          cy={120 + p2}
-          r="4"
-          fill={polyStroke}
-          className="iso-transition transition-all duration-500"
-        />
-        <circle
-          cx={120 - p3}
-          cy="120"
-          r="4"
-          fill={polyStroke}
-          className="iso-transition transition-all duration-500"
-        />
+          <circle
+            cx="120"
+            cy={120 - p0}
+            r="4"
+            fill={polyStroke}
+            className="iso-transition transition-all duration-500"
+          />
+          <circle
+            cx={120 + p1}
+            cy="120"
+            r="4"
+            fill={polyStroke}
+            className="iso-transition transition-all duration-500"
+          />
+          <circle
+            cx="120"
+            cy={120 + p2}
+            r="4"
+            fill={polyStroke}
+            className="iso-transition transition-all duration-500"
+          />
+          <circle
+            cx={120 - p3}
+            cy="120"
+            r="4"
+            fill={polyStroke}
+            className="iso-transition transition-all duration-500"
+          />
+        </g>
 
         <text
           x="120"
@@ -539,61 +567,65 @@ export function KeyShavingGraphic({ effectiveSafe }: KeyShavingBannerProps) {
   const activeColor = effectiveSafe ? "var(--signal-green)" : "var(--signal-red)";
 
   return (
-    <svg
-      className="h-16 w-28 shrink-0 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] p-1.5"
-      viewBox="0 0 128 72"
-      fill="none"
-      role="img"
-      aria-label={
-        effectiveSafe
-          ? "Trimmed least-privilege key with one minimal tooth"
-          : "Over-privileged master key with four excessive teeth"
-      }
-    >
-      <circle
-        cx="26"
-        cy="36"
-        r="13"
-        fill={activeColor}
-        fillOpacity="0.18"
-        stroke={activeColor}
-        strokeWidth="2"
-        className="iso-transition transition-all duration-300"
-      />
-      <circle
-        cx="26"
-        cy="36"
-        r="4"
-        fill="var(--surface)"
-        stroke={activeColor}
-        strokeWidth="1.8"
-      />
-      <rect
-        x="39"
-        y="32"
-        width="72"
-        height="8"
-        rx="4"
-        fill={activeColor}
-        className="iso-transition transition-all duration-300"
-      />
-      {effectiveSafe ? (
-        <rect
-          x="94"
-          y="40"
-          width="10"
-          height="10"
-          rx="2"
-          fill="var(--signal-green)"
-        />
-      ) : (
-        <>
-          <rect x="52" y="40" width="8" height="14" rx="1.5" fill="var(--signal-red)" />
-          <rect x="66" y="40" width="8" height="18" rx="1.5" fill="var(--signal-red)" />
-          <rect x="80" y="40" width="8" height="14" rx="1.5" fill="var(--signal-red)" />
-          <rect x="94" y="40" width="8" height="16" rx="1.5" fill="var(--signal-red)" />
-        </>
-      )}
-    </svg>
+    <div className="floating-plinth shrink-0 p-2">
+      <svg
+        className="h-16 w-28 overflow-visible"
+        viewBox="0 0 128 72"
+        fill="none"
+        role="img"
+        aria-label={
+          effectiveSafe
+            ? "Trimmed least-privilege key with one minimal tooth"
+            : "Over-privileged master key with four excessive teeth"
+        }
+      >
+        <g className="graphic-hover-a svg-cast-shadow-soft">
+          <circle
+            cx="26"
+            cy="36"
+            r="13"
+            fill={activeColor}
+            fillOpacity="0.18"
+            stroke={activeColor}
+            strokeWidth="2"
+            className="iso-transition transition-all duration-300"
+          />
+          <circle
+            cx="26"
+            cy="36"
+            r="4"
+            fill="var(--surface)"
+            stroke={activeColor}
+            strokeWidth="1.8"
+          />
+          <rect
+            x="39"
+            y="32"
+            width="72"
+            height="8"
+            rx="4"
+            fill={activeColor}
+            className="iso-transition transition-all duration-300"
+          />
+          {effectiveSafe ? (
+            <rect
+              x="94"
+              y="40"
+              width="10"
+              height="10"
+              rx="2"
+              fill="var(--signal-green)"
+            />
+          ) : (
+            <>
+              <rect x="52" y="40" width="8" height="14" rx="1.5" fill="var(--signal-red)" />
+              <rect x="66" y="40" width="8" height="18" rx="1.5" fill="var(--signal-red)" />
+              <rect x="80" y="40" width="8" height="14" rx="1.5" fill="var(--signal-red)" />
+              <rect x="94" y="40" width="8" height="16" rx="1.5" fill="var(--signal-red)" />
+            </>
+          )}
+        </g>
+      </svg>
+    </div>
   );
 }

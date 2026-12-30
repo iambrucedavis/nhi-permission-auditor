@@ -6,6 +6,7 @@ import type { TopologyTarget } from "./AssemblyFigures";
 
 interface AccessTopology3DProps {
   targets: [TopologyTarget, TopologyTarget, TopologyTarget, TopologyTarget];
+  attackChain?: number[]; // Ordered node indices showing toxic multi-hop path
   isCritical: boolean;
   lockdownSimulated: boolean;
   isDark: boolean;
@@ -28,6 +29,11 @@ interface DynamicSceneRefs {
   packetMeshes: THREE.Mesh[];
   packetMats: THREE.MeshBasicMaterial[];
   packetStates: { targetIdx: number; phase: number; speed: number; exposed: boolean }[];
+  chainLine: THREE.Line;
+  chainMat: THREE.LineBasicMaterial;
+  chainPulse: THREE.Mesh;
+  chainPulseMat: THREE.MeshBasicMaterial;
+  chainPoints: THREE.Vector3[];
   baseHubColor: number;
   effectiveSafe: boolean;
   isDark: boolean;
@@ -44,6 +50,7 @@ const FLOOR_Y = -0.82;
 
 export function AccessTopology3D({
   targets,
+  attackChain,
   isCritical,
   lockdownSimulated,
   isDark,
@@ -68,10 +75,22 @@ export function AccessTopology3D({
     idleTimer: 0,
   });
 
-  const latestPropsRef = useRef({ targets, isCritical, lockdownSimulated, isDark });
+  const latestPropsRef = useRef({
+    targets,
+    attackChain,
+    isCritical,
+    lockdownSimulated,
+    isDark,
+  });
   useEffect(() => {
-    latestPropsRef.current = { targets, isCritical, lockdownSimulated, isDark };
-  }, [targets, isCritical, lockdownSimulated, isDark]);
+    latestPropsRef.current = {
+      targets,
+      attackChain,
+      isCritical,
+      lockdownSimulated,
+      isDark,
+    };
+  }, [targets, attackChain, isCritical, lockdownSimulated, isDark]);
 
   // Helper to apply live color/state changes without recreating the WebGL context
   useEffect(() => {
@@ -123,7 +142,38 @@ export function AccessTopology3D({
       refs.packetMeshes[pIdx].visible = exposed;
       refs.packetMats[pIdx].color.setHex(redHex);
     });
-  }, [targets, isCritical, lockdownSimulated, isDark]);
+
+    // Update toxic multi-hop attack chain geometry & visibility
+    const showChain =
+      !lockdownSimulated &&
+      Array.isArray(attackChain) &&
+      attackChain.length >= 2 &&
+      isCritical;
+    refs.chainLine.visible = showChain;
+    refs.chainPulse.visible = showChain;
+    refs.chainMat.color.setHex(redHex);
+    refs.chainPulseMat.color.setHex(isDark ? 0xff7b72 : 0xb92b1e);
+    if (showChain && attackChain) {
+      const pts = attackChain
+        .filter((i) => i >= 0 && i < SAT_COORDS.length)
+        .map((i) => {
+          const [x, y, z] = SAT_COORDS[i];
+          return new THREE.Vector3(x, y + 0.42, z);
+        });
+      // Inject central hub pass cleanly between hop 0 and hop 1
+      if (pts.length >= 2) {
+        pts.splice(1, 0, new THREE.Vector3(0, 0.72, 0));
+      }
+      refs.chainPoints = pts;
+      const nextChainGeo = new THREE.BufferGeometry().setFromPoints(
+        pts.length >= 2
+          ? pts
+          : [new THREE.Vector3(0, 0.72, 0), new THREE.Vector3(0, 0.72, 0)]
+      );
+      refs.chainLine.geometry.dispose();
+      refs.chainLine.geometry = nextChainGeo;
+    }
+  }, [targets, attackChain, isCritical, lockdownSimulated, isDark]);
 
   // Initialize Three.js WebGL scene once per mount
   useEffect(() => {
@@ -385,6 +435,27 @@ export function AccessTopology3D({
       }
     });
 
+    // Toxic Multi-Hop Attack Chain Line + Pulse Marker
+    const chainGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.72, 0),
+      new THREE.Vector3(0, 0.72, 0),
+    ]);
+    const chainMat = new THREE.LineBasicMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.95,
+    });
+    const chainLine = new THREE.Line(chainGeo, chainMat);
+    chainLine.visible = false;
+    scene.add(chainLine);
+
+    const chainPulseGeo = new THREE.SphereGeometry(0.115, 16, 16);
+    const chainPulseMat = new THREE.MeshBasicMaterial({ color: 0xb92b1e });
+    const chainPulse = new THREE.Mesh(chainPulseGeo, chainPulseMat);
+    chainPulse.visible = false;
+    scene.add(chainPulse);
+    disposables.push(chainMat, chainPulseGeo, chainPulseMat);
+
     sceneRefs.current = {
       hubMat,
       hubCapMat,
@@ -402,6 +473,11 @@ export function AccessTopology3D({
       packetMeshes,
       packetMats,
       packetStates,
+      chainLine,
+      chainMat,
+      chainPulse,
+      chainPulseMat,
+      chainPoints: [],
       baseHubColor: 0xd93829,
       effectiveSafe: false,
       isDark: false,
@@ -449,6 +525,31 @@ export function AccessTopology3D({
         packetMeshes[pIdx].visible = exposed;
         packetMats[pIdx].color.setHex(redHex);
       });
+
+      const initChain = latestPropsRef.current.attackChain;
+      const showInitChain =
+        !l0 && c0 && Array.isArray(initChain) && initChain.length >= 2;
+      chainLine.visible = showInitChain;
+      chainPulse.visible = showInitChain;
+      chainMat.color.setHex(redHex);
+      chainPulseMat.color.setHex(d0 ? 0xff7b72 : 0xb92b1e);
+      if (showInitChain && initChain) {
+        const pts = initChain
+          .filter((i) => i >= 0 && i < SAT_COORDS.length)
+          .map((i) => {
+            const [x, y, z] = SAT_COORDS[i];
+            return new THREE.Vector3(x, y + 0.42, z);
+          });
+        if (pts.length >= 2) pts.splice(1, 0, new THREE.Vector3(0, 0.72, 0));
+        sceneRefs.current.chainPoints = pts;
+        const initChainGeo = new THREE.BufferGeometry().setFromPoints(
+          pts.length >= 2
+            ? pts
+            : [new THREE.Vector3(0, 0.72, 0), new THREE.Vector3(0, 0.72, 0)]
+        );
+        chainLine.geometry.dispose();
+        chainLine.geometry = initChainGeo;
+      }
     }
 
     // ResizeObserver for crisp responsive sizing
@@ -476,7 +577,7 @@ export function AccessTopology3D({
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
       lastTime = now;
       const orb = orbitRef.current;
 
@@ -494,10 +595,11 @@ export function AccessTopology3D({
       orb.theta += (orb.targetTheta - orb.theta) * 0.1;
       orb.phi += (orb.targetPhi - orb.phi) * 0.1;
 
+      const responsiveRadius = width < 420 ? orb.radius * 1.18 : orb.radius;
       camera.position.set(
-        orb.radius * Math.sin(orb.phi) * Math.sin(orb.theta),
-        orb.radius * Math.cos(orb.phi),
-        orb.radius * Math.sin(orb.phi) * Math.cos(orb.theta)
+        responsiveRadius * Math.sin(orb.phi) * Math.sin(orb.theta),
+        responsiveRadius * Math.cos(orb.phi),
+        responsiveRadius * Math.sin(orb.phi) * Math.cos(orb.theta)
       );
       camera.lookAt(0, 0.05, 0);
 
@@ -524,24 +626,51 @@ export function AccessTopology3D({
           const mesh = pMeshes[i];
           if (!ps.exposed) continue;
           if (!reduceMotion) {
-            ps.phase = (ps.phase + dt * ps.speed) % 1;
+            ps.phase = ((ps.phase + dt * ps.speed) % 1 + 1) % 1;
           }
           const [sx, sy, sz] = SAT_COORDS[ps.targetIdx];
           satEnd.set(sx, sy, sz);
           mesh.position.lerpVectors(hubStart, satEnd, ps.phase);
           mesh.position.y += Math.sin(ps.phase * Math.PI) * 0.14;
         }
+
+        // Advance luminous multi-hop attack chain marker
+        const cPts = sceneRefs.current.chainPoints;
+        if (sceneRefs.current.chainPulse.visible && cPts.length >= 2) {
+          const segCount = cPts.length - 1;
+          const totalPhase = reduceMotion
+            ? 0.5
+            : ((elapsed * 0.45) % segCount + segCount) % segCount;
+          const segIdx = Math.max(0, Math.min(segCount - 1, Math.floor(totalPhase)));
+          const localT = totalPhase - segIdx;
+          const pA = cPts[segIdx];
+          const pB = cPts[segIdx + 1];
+          if (pA && pB) {
+            sceneRefs.current.chainPulse.position.lerpVectors(pA, pB, localT);
+            sceneRefs.current.chainPulse.position.y += Math.sin(localT * Math.PI) * 0.18;
+          }
+        }
       }
 
       renderer.render(scene, camera);
 
       // Project 3D anchors to 2D pill HTML overlay refs (zero React re-renders!)
+      // Clamp within container bounds using measured widths so pills never clip
+      const fallbackPadX = width < 420 ? 54 : 62;
+      const padTop = 34;
+      const padBottom = 10;
       SAT_COORDS.forEach(([x, y, z], idx) => {
         const el = labelRefs.current[idx];
         if (!el) return;
         projVec.set(x, y + 0.54, z).project(camera);
-        const px = (projVec.x * 0.5 + 0.5) * width;
-        const py = (-projVec.y * 0.5 + 0.5) * height;
+        const rawPx = (projVec.x * 0.5 + 0.5) * width;
+        const rawPy = (-projVec.y * 0.5 + 0.5) * height;
+        const padX =
+          el.offsetWidth > 0
+            ? Math.min(el.offsetWidth / 2 + 8, width / 2 - 4)
+            : fallbackPadX;
+        const px = Math.max(padX, Math.min(width - padX, rawPx));
+        const py = Math.max(padTop, Math.min(height - padBottom, rawPy));
         el.style.transform = `translate(-50%, -100%) translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
         el.style.zIndex = String(Math.round((1 - projVec.z) * 100));
       });
@@ -549,8 +678,14 @@ export function AccessTopology3D({
       const hEl = hubLabelRef.current;
       if (hEl) {
         projVec.set(0, hubGroup.position.y + 0.72, 0).project(camera);
-        const hx = (projVec.x * 0.5 + 0.5) * width;
-        const hy = (-projVec.y * 0.5 + 0.5) * height;
+        const rawHx = (projVec.x * 0.5 + 0.5) * width;
+        const rawHy = (-projVec.y * 0.5 + 0.5) * height;
+        const hPadX =
+          hEl.offsetWidth > 0
+            ? Math.min(hEl.offsetWidth / 2 + 8, width / 2 - 4)
+            : 46;
+        const hx = Math.max(hPadX, Math.min(width - hPadX, rawHx));
+        const hy = Math.max(padTop, Math.min(height - padBottom, rawHy));
         hEl.style.transform = `translate(-50%, -100%) translate3d(${hx.toFixed(1)}px, ${hy.toFixed(1)}px, 0)`;
         hEl.style.zIndex = String(Math.round((1 - projVec.z) * 100) + 5);
       }
@@ -563,6 +698,7 @@ export function AccessTopology3D({
       resizeObserver.disconnect();
       motionQuery.removeEventListener("change", onMotionChange);
       disposables.forEach((d) => d.dispose());
+      chainLine.geometry.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -602,35 +738,46 @@ export function AccessTopology3D({
     }
   }
 
+  function onDoubleClick() {
+    const orb = orbitRef.current;
+    orb.targetTheta = 0.26;
+    orb.targetPhi = 0.96;
+    orb.idleTimer = 0;
+  }
+
   // Fallback architectural SVG if WebGL context is unavailable
   if (webglFailed) {
     return (
       <div className="flex h-[260px] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--surface-recessed)] p-4 text-center font-mono text-xs text-[var(--ink-secondary)]">
-        WebGL unavailable in this browser — {targets.filter((t) => t.exposed && !lockdownSimulated).length} of 4 systems exposed.
+        3D view unavailable · {targets.filter((t) => t.exposed && !lockdownSimulated).length} of 4 exposed
       </div>
     );
   }
 
   return (
     <div
-      className="relative h-[300px] w-full cursor-grab overflow-hidden rounded-2xl select-none active:cursor-grabbing"
+      className="floating-plinth relative h-[300px] w-full cursor-grab select-none active:cursor-grabbing"
       style={{ touchAction: "none" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onDoubleClick={onDoubleClick}
       role="img"
-      aria-label="Interactive 3D Access Topology connecting the central AI Agent cube to 4 system modules. Drag to orbit."
+      aria-label="Interactive 3D access map linking the AI agent to four connected systems. Drag to rotate, double-click to reset view."
     >
-      {/* WebGL Canvas Mount */}
-      <div ref={containerRef} className="absolute inset-0" />
+      {/* WebGL Canvas Mount (rounded clip strictly on canvas, never clipping plinth shadow!) */}
+      <div
+        ref={containerRef}
+        className="absolute inset-0 overflow-hidden rounded-[17px]"
+      />
 
-      {/* Projected 2D HTML Pill Labels (WCAG AA contrast in both modes) */}
+      {/* Projected Architectural Callout Tags (11px Geist Mono, 4px radius, WCAG AA) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {/* Central AI Agent Hub Pill */}
+        {/* Central AI Agent Hub Callout */}
         <div
           ref={hubLabelRef}
-          className="absolute top-0 left-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.06em] shadow-sm will-change-transform"
+          className="arch-callout absolute top-0 left-0 whitespace-nowrap font-bold uppercase will-change-transform"
           style={{
             backgroundColor: "var(--ink)",
             color: "var(--surface)",
@@ -640,7 +787,7 @@ export function AccessTopology3D({
           AI AGENT
         </div>
 
-        {/* 4 Satellite Node Pills */}
+        {/* 4 Satellite Node Callouts */}
         {targets.map((t, idx) => {
           const exposed = t.exposed && !lockdownSimulated;
           const dotColor = exposed ? "var(--signal-red)" : "var(--signal-green)";
@@ -650,7 +797,7 @@ export function AccessTopology3D({
               ref={(el) => {
                 labelRefs.current[idx] = el;
               }}
-              className="absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-ui text-[10.5px] font-semibold shadow-sm will-change-transform"
+              className="arch-callout absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap font-medium will-change-transform"
               style={{
                 backgroundColor: "var(--surface)",
                 color: "var(--ink)",
@@ -660,7 +807,7 @@ export function AccessTopology3D({
               }}
             >
               <span
-                className="h-2 w-2 shrink-0 rounded-full"
+                className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
                 style={{ backgroundColor: dotColor }}
               />
               <span>{t.short}</span>
@@ -669,9 +816,9 @@ export function AccessTopology3D({
         })}
       </div>
 
-      {/* Tactile Drag Hint Pill anchored clear of satellite cubes */}
+      {/* Minimal Architectural Orbit Hint Tag */}
       <div
-        className="pointer-events-none absolute top-2.5 right-2.5 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-[0.08em]"
+        className="arch-callout pointer-events-none absolute top-2.5 right-2.5 text-[10px] font-semibold tracking-[0.06em]"
         style={{
           backgroundColor: "var(--surface)",
           color: "var(--ink-secondary)",
