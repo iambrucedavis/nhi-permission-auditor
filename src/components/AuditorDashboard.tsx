@@ -104,7 +104,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       blastValue: "3 of 4 Rooms Open",
       blastLegend: "3 Exposed",
       orbitalCaption:
-        "Dashed red lines show company rooms this bot can enter and copy files from without human approval.",
+        "Drag to orbit. Animated red packets travel along active read/write beams exposed without human approval.",
       blastTargets: [
         { short: "All Inboxes", exposed: true },
         { short: "Shared Files", exposed: true },
@@ -1631,7 +1631,7 @@ export function AuditorDashboard({
                 </span>
               </div>
 
-              <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-4 shadow-xs">
+              <div className="min-h-[300px] overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] shadow-xs">
                 <AccessTopologyFigure
                   targets={blastTargets}
                   isCritical={isCritical}

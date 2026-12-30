@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.150",
+    "@types/three": "^0.188.0",
     "ai": "^7.1.23",
     "lucide-react": "^1.97.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "^0.188.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

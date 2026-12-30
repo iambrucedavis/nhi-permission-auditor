@@ -2,85 +2,106 @@
 
 :root {
   color-scheme: light;
-  /* Nordic Light — Exact tokens from design-reference.html */
-  --canvas: #f5f5f7;
+  /* Nordic Light — High-Contrast 3D Architectural Depth */
+  --canvas: #eae8e1;
   --surface: #ffffff;
-  --surface-birch: #f2efe9;
-  --surface-recessed: #f8f8fa;
-  --surface-code: #161619;
-  --hairline: rgba(29, 29, 31, 0.1);
-  --hairline-strong: rgba(29, 29, 31, 0.18);
-  --ink: #1d1d1f;
-  --ink-secondary: #6e6e73;
-  --ink-tertiary: #8e8e93;
-  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
-  --card-shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.03);
+  --surface-birch: #f4f1eb;
+  --surface-recessed: #f5f4f0;
+  --surface-code: #141417;
+  --hairline: rgba(17, 17, 19, 0.16);
+  --hairline-strong: rgba(17, 17, 19, 0.28);
+  --ink: #111113;
+  --ink-secondary: #525258;
+  --ink-tertiary: #6e6e73;
+  --ink-birch-secondary: #4c4c52;
+  --card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 14px 34px -6px rgba(17, 17, 19, 0.12),
+    0 2px 6px rgba(17, 17, 19, 0.05);
+  --card-shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 22px 44px -8px rgba(17, 17, 19, 0.18),
+    0 4px 10px rgba(17, 17, 19, 0.08);
+  --subcard-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px -2px rgba(17, 17, 19, 0.07);
+  --subcard-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 24px -4px rgba(17, 17, 19, 0.13);
 
   /* Signal Semantic Accents */
   --signal-red: #d93829;
   --signal-red-text: #b92b1e;
   --signal-red-bg: #fdf2f1;
-  --signal-red-border: rgba(217, 56, 41, 0.24);
+  --signal-red-border: rgba(217, 56, 41, 0.3);
 
   --signal-amber: #c97a16;
-  --signal-amber-text: #9a5b08;
-  --signal-amber-bg: rgba(201, 122, 22, 0.1);
-  --signal-amber-border: rgba(201, 122, 22, 0.26);
+  --signal-amber-text: #945606;
+  --signal-amber-bg: rgba(201, 122, 22, 0.12);
+  --signal-amber-border: rgba(201, 122, 22, 0.34);
 
   --signal-green: #247a4b;
   --signal-green-ink: #ffffff;
-  --signal-green-bg: #eff8f3;
-  --signal-green-border: rgba(36, 122, 75, 0.24);
-
-  /* Higher-contrast secondary ink for warm birch surfaces (5.7:1 AA) */
-  --ink-birch-secondary: #56565b;
+  --signal-green-bg: #eaf6ef;
+  --signal-green-border: rgba(36, 122, 75, 0.32);
 
   /* Radii */
   --radius-card: 22px;
   --radius-birch: 18px;
   --radius-sub: 16px;
 
-  --scrollbar-track: #ececef;
-  --scrollbar-thumb: #b4b4ba;
+  --scrollbar-track: #dfddd5;
+  --scrollbar-thumb: #8d8c87;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   accent-color: var(--ink);
 }
 
 html.titanium-dark {
   color-scheme: dark;
-  /* Titanium Dark — Exact tokens from design-reference.html */
-  --canvas: #121214;
-  --surface: #1c1c1f;
-  --surface-birch: #242428;
-  --surface-recessed: #161618;
-  --surface-code: #0e0e10;
-  --hairline: rgba(255, 255, 255, 0.1);
-  --hairline-strong: rgba(255, 255, 255, 0.18);
+  /* Titanium Dark — Deep Obsidian 3D Spatial Depth */
+  --canvas: #09090b;
+  --surface: #151518;
+  --surface-birch: #1d1d22;
+  --surface-recessed: #111114;
+  --surface-code: #0b0b0d;
+  --hairline: rgba(255, 255, 255, 0.15);
+  --hairline-strong: rgba(255, 255, 255, 0.26);
   --ink: #f5f5f7;
-  --ink-secondary: #98989d;
-  --ink-tertiary: #787880;
-  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  --card-shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.42);
+  --ink-secondary: #a8a8b0;
+  --ink-tertiary: #84848c;
+  --ink-birch-secondary: #b4b4bc;
+  --card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 14px 34px -6px rgba(0, 0, 0, 0.58),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+  --card-shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 22px 48px -8px rgba(0, 0, 0, 0.72),
+    0 6px 14px rgba(0, 0, 0, 0.48);
+  --subcard-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 14px -4px rgba(0, 0, 0, 0.46);
+  --subcard-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 14px 26px -6px rgba(0, 0, 0, 0.65);
 
   --signal-red: #ff453a;
-  --signal-red-text: #ff8a82;
+  --signal-red-text: #ff918a;
   --signal-red-bg: rgba(255, 69, 58, 0.16);
-  --signal-red-border: rgba(255, 69, 58, 0.36);
+  --signal-red-border: rgba(255, 69, 58, 0.38);
 
   --signal-amber: #ff9f0a;
-  --signal-amber-text: #ffc266;
+  --signal-amber-text: #ffc670;
   --signal-amber-bg: rgba(255, 159, 10, 0.16);
-  --signal-amber-border: rgba(255, 159, 10, 0.36);
+  --signal-amber-border: rgba(255, 159, 10, 0.38);
 
   --signal-green: #32d74b;
-  --signal-green-ink: #0a1f0e;
+  --signal-green-ink: #081c0c;
   --signal-green-bg: rgba(50, 215, 75, 0.15);
-  --signal-green-border: rgba(50, 215, 75, 0.34);
+  --signal-green-border: rgba(50, 215, 75, 0.38);
 
-  --ink-birch-secondary: #a1a1a6;
-
-  --scrollbar-track: #18181b;
-  --scrollbar-thumb: #4b4b52;
+  --scrollbar-track: #141417;
+  --scrollbar-thumb: #4f4f58;
 }
 
 @theme inline {
@@ -115,29 +136,37 @@ html.titanium-dark {
 
 .nordic-card {
   background-color: var(--surface);
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline);
   border-radius: var(--radius-card);
   box-shadow: var(--card-shadow);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.22s ease, background-color 0.25s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease, border-color 0.22s ease, background-color 0.25s ease;
 }
 
 .nordic-subcard {
   background-color: var(--surface-recessed);
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline);
   border-radius: var(--radius-sub);
-  transition: transform 0.18s ease, border-color 0.18s ease,
-    background-color 0.25s ease;
+  box-shadow: var(--subcard-shadow);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.25s ease;
 }
 
 .nordic-subcard:hover {
   border-color: var(--hairline-strong);
+  box-shadow: var(--subcard-shadow-hover);
+  transform: translateY(-3px);
 }
 
 .birch-panel {
   background-color: var(--surface-birch);
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline);
   border-radius: var(--radius-birch);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+html.titanium-dark .birch-panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* IKEA-style numbered callout pin */
@@ -155,13 +184,14 @@ html.titanium-dark {
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
   color: var(--ink);
-  background: transparent;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
 /* Tactile Apple Segmented Control */
 .segmented-pill {
   background-color: var(--surface-birch);
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline);
   border-radius: 12px;
   padding: 3px;
 }
@@ -173,27 +203,33 @@ html.titanium-dark {
 
 .segmented-item-active {
   background-color: var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 2px 6px rgba(0, 0, 0, 0.1);
   color: var(--ink);
 }
 
-/* Scenario Selector Tiles */
+/* Scenario Selector Tiles with 3D Hover Lift */
 .scenario-tile {
   background-color: var(--surface);
   border: 1.5px solid var(--hairline);
   border-radius: 18px;
   box-shadow: var(--card-shadow);
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease, border-color 0.22s ease, background-color 0.25s ease;
 }
 
 .scenario-tile:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: var(--hairline-strong);
+  box-shadow: var(--card-shadow-elevated);
 }
 
 .scenario-tile-active {
   border-color: var(--ink);
-  box-shadow: var(--card-shadow-elevated);
+  box-shadow:
+    0 0 0 1px var(--ink),
+    var(--card-shadow-elevated);
 }
 
 @keyframes flowDash {
@@ -264,13 +300,20 @@ details.remediation-disclosure > summary::-webkit-details-marker {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .nordic-subcard:hover,
+  .scenario-tile:hover {
+    transform: none;
+  }
   .iso-flow,
   .pulse-ring,
   .sweep-active {
     animation: none;
   }
   .risk-arc,
-  .iso-transition {
+  .iso-transition,
+  .nordic-card,
+  .nordic-subcard,
+  .scenario-tile {
     transition: none !important;
   }
   .copy-tip {
