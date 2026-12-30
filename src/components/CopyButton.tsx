@@ -24,14 +24,18 @@ function legacyCopy(text: string): boolean {
 interface CopyButtonProps {
   text: string;
   label?: string;
+  copiedLabel?: string;
   ariaLabel?: string;
+  variant?: "primary" | "secondary";
   className?: string;
 }
 
 export function CopyButton({
   text,
   label = "Copy",
+  copiedLabel = "Copied",
   ariaLabel,
+  variant = "secondary",
   className = "",
 }: CopyButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -76,21 +80,41 @@ export function CopyButton({
     }, 2200);
   }
 
+  const colorStyle: React.CSSProperties =
+    status === "copied"
+      ? {
+          backgroundColor: "var(--signal-green-bg)",
+          borderColor: "var(--signal-green-border)",
+          color: "var(--signal-green)",
+        }
+      : status === "failed"
+        ? {
+            backgroundColor: "var(--signal-red-bg)",
+            borderColor: "var(--signal-red-border)",
+            color: "var(--signal-red)",
+          }
+        : variant === "primary"
+          ? {
+              backgroundColor: "var(--ink)",
+              borderColor: "var(--ink)",
+              color: "var(--surface)",
+            }
+          : {
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--hairline-strong)",
+              color: "var(--ink)",
+            };
+
   return (
     <span className="relative inline-flex items-center">
       <button
         type="button"
         onClick={handleCopy}
         aria-label={ariaLabel}
+        style={colorStyle}
         data-copied={status === "copied" ? "" : undefined}
         data-failed={status === "failed" ? "" : undefined}
-        className={`copy-btn inline-flex min-h-8 min-w-8 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-          status === "copied"
-            ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300"
-            : status === "failed"
-              ? "border-rose-400/40 bg-rose-400/15 text-rose-300"
-              : "border-line-strong bg-surface-elevated text-ink hover:border-accent/50 hover:text-accent"
-        } ${className}`}
+        className={`copy-btn inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 py-1.5 font-ui text-xs font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${className}`}
       >
         {status === "copied" ? (
           <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -101,17 +125,13 @@ export function CopyButton({
         )}
         <span>
           {status === "copied"
-            ? "Copied"
+            ? copiedLabel
             : status === "failed"
               ? "Failed"
               : label}
         </span>
       </button>
-      <span
-        role="status"
-        aria-live="polite"
-        className="copy-tip sr-only"
-      >
+      <span role="status" aria-live="polite" className="copy-tip sr-only">
         {announcement}
       </span>
     </span>
