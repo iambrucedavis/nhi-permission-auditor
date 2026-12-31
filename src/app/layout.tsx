@@ -23,6 +23,7 @@ const atkinson = Atkinson_Hyperlegible_Next({
   variable: "--font-body",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  adjustFontFallback: false,
 });
 
 const geistMono = Geist_Mono({

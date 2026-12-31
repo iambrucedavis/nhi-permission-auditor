@@ -43,3 +43,6 @@ next-env.d.ts
 
 # workspace agent skills
 .agents/
+
+# local offline backups
+/.local-backups/

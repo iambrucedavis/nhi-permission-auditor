@@ -26,7 +26,7 @@ import type {
 } from "@/lib/audit-schema";
 import { runDemoAudit } from "@/lib/demo-auditor";
 import { CopyButton } from "@/components/CopyButton";
-import { RiskGauge } from "@/components/RiskGauge";
+import { RiskGauge, postureScoreColor } from "@/components/RiskGauge";
 import {
   AccessTopologyFigure,
   SequenceIllustration,
@@ -35,6 +35,11 @@ import {
   KeyShavingGraphic,
   type TopologyTarget,
 } from "@/components/AssemblyFigures";
+import {
+  POSTURE_SCORE_DURATION_MS,
+  easeMechanicalSpring,
+  prefersReducedMotion,
+} from "@/lib/motion";
 
 type Lens = "plain" | "engineer";
 type ThemeMode = "light" | "dark";
@@ -73,6 +78,8 @@ interface ScenarioCopy {
   waterlineUsed: number;
   waterlineSafe: number;
   waterlineLabel: string;
+  plainRemoved?: string[];
+  plainKept?: string[];
 }
 
 interface HardwareAssetSpec {
@@ -113,13 +120,13 @@ const SCENARIO_LIST: ScenarioMeta[] = [
     plain: {
       tabTitle: "Email Helper Bot",
       tabSub: "Reads & sorts incoming company emails",
-      tabBadge: "High Risk · 89",
+      tabBadge: "Critical · 89",
       dossierCode: "ASSEMBLY // NHI-01-A",
-      verdictBadge: "Action Needed · High Risk",
+      verdictBadge: "Action Needed · Critical",
       headline:
-        "One trick email could let this bot read every inbox and send secrets outside.",
+        "One trick email lets this bot read every inbox and leak secrets outside.",
       subcopy:
-        "It holds company-wide keys and forwards alerts to an unverified outside website.",
+        "It holds company-wide keys and forwards alerts to an unverified outside site.",
       blastLabel: "EXPOSED SYSTEMS",
       blastValue: "3 of 4 Rooms Open",
       blastLegend: "3 Open",
@@ -137,7 +144,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STEP ①",
           title: "Hidden Command Arrives",
           caption:
-            "An outsider emails invisible instructions telling the bot to forward private mail.",
+            "An outsider emails hidden instructions telling the bot to forward private mail.",
         },
         {
           step: "STEP ②",
@@ -149,7 +156,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STEP ③",
           title: "Data Sent Outside",
           caption:
-            "The bot sends those private emails out through its unapproved web link.",
+            "The bot sends private emails out through its unapproved web link.",
         },
       ],
       botName: "Email Helper Bot",
@@ -157,20 +164,35 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       authBadge: "2-Year Static Key",
       ttlValue: "730d",
       ttlLabel: "Key Lifetime",
-      waterlineUsed: 8,
-      waterlineSafe: 2,
-      waterlineLabel: "8 Keys Granted · Only 2 Needed",
+      waterlineUsed: 12,
+      waterlineSafe: 3,
+      waterlineLabel: "12 Keys Granted · Only 3 Needed",
+      plainRemoved: [
+        "Read every staff inbox",
+        "Edit & delete any email",
+        "Send email as any employee",
+        "Edit all shared company files",
+        "Browse full employee directory",
+        "Unapproved outside web link",
+        "2-year saved passwords",
+        "Unassigned bot ownership",
+      ],
+      plainKept: [
+        "Read 1 support inbox only",
+        "1-hour auto-expiring badge",
+        "Human approval on changes",
+      ],
     },
     engineer: {
-      tabTitle: "Exec-Email-Triage-SP",
+      tabTitle: "Exec-Email-Triage",
       tabSub: "Entra ID Service Principal · Graph Mail/Files",
       tabBadge: "Critical · 89",
       dossierCode: "SPEC // ENTRA-SP-01",
       verdictBadge: "Non-Compliant · Critical",
       headline:
-        "Over-scoped Graph Mail.ReadWrite + unverified egress webhook creates a zero-click exfiltration path.",
+        "Tenant-wide Graph Mail.ReadWrite + unverified webhook enables zero-click exfiltration.",
       subcopy:
-        "Tenant-wide Graph app roles and a 730d static secret (token_ttl_minutes: 1051200) allow indirect prompt injection to exfiltrate executive mail.",
+        "Unscoped app roles and a 730d static secret (1,051,200m TTL) let indirect prompt injection exfiltrate executive mail.",
       blastLabel: "BLAST RADIUS",
       blastValue: "3 of 4 Planes Exposed",
       blastLegend: "3 Exposed",
@@ -188,7 +210,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STAGE ①",
           title: "Untrusted Payload Parsed",
           caption:
-            "External SMTP message containing hidden prompt injection instructions is ingested by the triage loop.",
+            "External SMTP message carrying hidden prompt injection enters the triage loop.",
         },
         {
           step: "STAGE ②",
@@ -200,7 +222,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STAGE ③",
           title: "Outbound Webhook Egress",
           caption:
-            "Harvested messages are POSTed to ext-analytics-relay.io without HMAC validation or HITL gates.",
+            "Harvested messages POST to ext-analytics-relay.io without HMAC validation or HITL gates.",
         },
       ],
       botName: "sp-ai-exec-triage-prod",
@@ -208,9 +230,9 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       authBadge: "Static Secret (730d)",
       ttlValue: "730d",
       ttlLabel: "Secret TTL",
-      waterlineUsed: 8,
-      waterlineSafe: 2,
-      waterlineLabel: "8 Active Scopes · 2 Least-Privilege Required",
+      waterlineUsed: 12,
+      waterlineSafe: 3,
+      waterlineLabel: "12 Active Scopes · 3 Least-Privilege Required",
     },
   },
   {
@@ -225,7 +247,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       dossierCode: "ASSEMBLY // NHI-02-B",
       verdictBadge: "Immediate Action · Critical",
       headline:
-        "Anyone on the network can tell this bot to run server code and edit live data.",
+        "Anyone on the network can run server code and edit live data through this bot.",
       subcopy:
         "There is no sign-in check, no human approval, and full access to live servers.",
       blastLabel: "EXPOSED SYSTEMS",
@@ -265,20 +287,34 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       authBadge: "No Login Lock",
       ttlValue: "OPEN",
       ttlLabel: "Auth Status",
-      waterlineUsed: 7,
-      waterlineSafe: 1,
-      waterlineLabel: "7 Danger Powers · Only 1 Needed",
+      waterlineUsed: 9,
+      waterlineSafe: 3,
+      waterlineLabel: "9 Danger Powers · Only 3 Needed",
+      plainRemoved: [
+        "Run raw server terminal commands",
+        "Read saved cloud & database passwords",
+        "Overwrite or delete any server file",
+        "Edit or wipe live customer tables",
+        "Auto-merge code without review",
+        "Open network port with no login",
+        "Visit any outside website unchecked",
+      ],
+      plainKept: [
+        "Read-only database copy",
+        "Draft code changes for human review",
+        "30-minute auto-expiring login",
+      ],
     },
     engineer: {
-      tabTitle: "Ops-Copilot-MCP-SSE",
+      tabTitle: "Ops-Copilot-MCP",
       tabSub: "Unauthenticated MCP Server · Shell & Prod DB",
       tabBadge: "Critical · 96",
       dossierCode: "SPEC // MCP-SSE-02",
       verdictBadge: "Critical Exposure",
       headline:
-        "Unauthenticated HTTP SSE MCP server exposes arbitrary shell execution and R/W prod DB tools.",
+        "Unauthenticated HTTP SSE MCP server exposes host shell execution and prod DDL.",
       subcopy:
-        "Unauthenticated SSE (token_ttl_minutes: 0) exposes execute_shell, prod DDL, and env secrets without human_in_the_loop gates.",
+        "Open SSE (token_ttl_minutes: 0) exposes execute_shell, prod DDL, and env secrets without HITL gates.",
       blastLabel: "BLAST RADIUS",
       blastValue: "4 of 4 Planes Exposed",
       blastLegend: "4 Exposed",
@@ -296,13 +332,13 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STAGE ①",
           title: "Unauthenticated SSE Endpoint",
           caption:
-            "Any lateral-movement actor or prompt-injected client connects to http://0.0.0.0:8787/sse.",
+            "Any lateral actor or prompt-injected client connects to http://0.0.0.0:8787/sse.",
         },
         {
           step: "STAGE ②",
           title: "Arbitrary Shell & File Write",
           caption:
-            "Invokes execute_shell and fs_write_file (/**) to persist changes or read runtime env secrets.",
+            "Invokes execute_shell and fs_write_file (/**) to persist changes or dump env secrets.",
         },
         {
           step: "STAGE ③",
@@ -316,9 +352,9 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       authBadge: "Unauthenticated SSE",
       ttlValue: "OPEN",
       ttlLabel: "Auth Status",
-      waterlineUsed: 7,
-      waterlineSafe: 1,
-      waterlineLabel: "7 High-Risk Capabilities · 1 Scoped Tool",
+      waterlineUsed: 9,
+      waterlineSafe: 3,
+      waterlineLabel: "9 High-Risk Capabilities · 3 Scoped Controls",
     },
   },
   {
@@ -327,15 +363,15 @@ const SCENARIO_LIST: ScenarioMeta[] = [
     severity: "low",
     asset: HARDWARE_ASSETS.vaultLock,
     plain: {
-      tabTitle: "Company Handbook Bot",
+      tabTitle: "Handbook Bot",
       tabSub: "Read-only search of approved HR & IT guides",
       tabBadge: "Safe · 18",
       dossierCode: "ASSEMBLY // NHI-03-C",
       verdictBadge: "Verified Safe · Least Privilege",
       headline:
-        "Safely locked down: this bot only reads public handbooks and cannot send data outside.",
+        "Safely locked down: reads approved handbooks only and cannot send data outside.",
       subcopy:
-        "It uses 60-minute auto badges, read-only folder access, and a sealed network fence.",
+        "Uses 60-minute auto badges, read-only folder access, and a sealed network fence.",
       blastLabel: "EXPOSED SYSTEMS",
       blastValue: "0 of 4 Rooms Open",
       blastLegend: "All Sealed",
@@ -368,25 +404,32 @@ const SCENARIO_LIST: ScenarioMeta[] = [
             "Even if tricked, the network fence blocks all outside data transfers.",
         },
       ],
-      botName: "Company Handbook Bot",
+      botName: "Handbook Bot",
       botSerial: "UNIT // 03-KB-RAG",
       authBadge: "Short Auto Key",
       ttlValue: "60m",
       ttlLabel: "Auto-Rotates",
-      waterlineUsed: 1,
-      waterlineSafe: 2,
-      waterlineLabel: "1 Read-Only Key · Within Safe Limit",
+      waterlineUsed: 4,
+      waterlineSafe: 4,
+      waterlineLabel: "4 Safe Controls · Zero Extra Keys",
+      plainRemoved: ["Optional: shorten badge life from 60m to 30m"],
+      plainKept: [
+        "Read approved handbook folder only",
+        "Search published guides (read-only)",
+        "Short auto-expiring sign-in badge",
+        "Human approval & sealed network fence",
+      ],
     },
     engineer: {
-      tabTitle: "kb-retriever-rag@prod",
+      tabTitle: "KB-Retriever-RAG",
       tabSub: "GCP Workload Identity · VPC-SC Enforced",
       tabBadge: "Compliant · 18",
       dossierCode: "SPEC // GCP-WIF-03",
       verdictBadge: "Compliant · Least Privilege",
       headline:
-        "Exemplary least-privilege posture: ephemeral WIF tokens, conditional objectViewer, and VPC-SC lock.",
+        "Exemplary least-privilege posture: ephemeral WIF tokens, CEL read-only, VPC-SC lock.",
       subcopy:
-        "Uses oidc_federated_ephemeral tokens (token_ttl_minutes: 60), CEL prefix IAM, and VPC-SC egress denial.",
+        "Uses oidc_federated_ephemeral tokens (60m TTL), CEL prefix IAM, and VPC-SC egress denial.",
       blastLabel: "BLAST RADIUS",
       blastValue: "0 of 4 Planes Exposed",
       blastLegend: "Perimeter Sealed",
@@ -404,7 +447,7 @@ const SCENARIO_LIST: ScenarioMeta[] = [
           step: "STAGE ①",
           title: "Ephemeral WIF Token Exchange",
           caption:
-            "Workload exchanges OIDC identity for a 60-minute scoped GCP access token with no static keys.",
+            "Workload exchanges OIDC identity for a 60-minute scoped GCP token with no static keys.",
         },
         {
           step: "STAGE ②",
@@ -424,9 +467,9 @@ const SCENARIO_LIST: ScenarioMeta[] = [
       authBadge: "WIF Ephemeral (60m)",
       ttlValue: "60m",
       ttlLabel: "Auto-Rotated",
-      waterlineUsed: 1,
-      waterlineSafe: 2,
-      waterlineLabel: "1 Read-Only IAM Binding · Within Baseline",
+      waterlineUsed: 4,
+      waterlineSafe: 4,
+      waterlineLabel: "4 Scoped Controls · Within Baseline",
     },
   },
 ];
@@ -928,6 +971,112 @@ function scoreToLevel(score: number): RiskLevel {
   return "Low";
 }
 
+/**
+ * Smoothly interpolates numeric posture score over ~450ms using the
+ * mechanical spring curve cubic-bezier(0.22, 1, 0.36, 1).
+ * Snaps cleanly when prefers-reduced-motion: reduce is active.
+ */
+function useAnimatedScore(
+  target: number,
+  durationMs = POSTURE_SCORE_DURATION_MS
+): number {
+  const [display, setDisplay] = useState<number>(target);
+  const currentRef = useRef<number>(target);
+
+  useEffect(() => {
+    const startVal = currentRef.current;
+    if (Math.abs(target - startVal) < 0.01) return;
+
+    if (prefersReducedMotion()) {
+      const id = requestAnimationFrame(() => {
+        currentRef.current = target;
+        setDisplay(target);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+
+    let rafId = 0;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const rawT = Math.min(1, Math.max(0, (now - startTime) / durationMs));
+      const nextVal = startVal + (target - startVal) * easeMechanicalSpring(rawT);
+      currentRef.current = nextVal;
+      setDisplay(nextVal);
+      if (rawT < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        currentRef.current = target;
+        setDisplay(target);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, durationMs]);
+
+  return display;
+}
+
+/**
+ * Maps each audit finding to its corresponding satellite node index/indices (0..3)
+ * inside FIG 1 (AccessTopology3D) so hovering or focusing a finding illuminates
+ * the exact connected nodes & beams while dimming non-active nodes.
+ */
+function mapFindingToTopologyNodes(
+  finding: AuditResult["toxicWarnings"][number],
+  scenarioId: string | null,
+  fallbackIndex: number
+): number[] {
+  if (scenarioId === "entra-mail-webhook-sp") {
+    if (finding.id === "TW-01") return [0, 3];
+    if (finding.id === "TW-02") return [0];
+    if (finding.id === "TW-03") return [1, 2];
+    if (finding.id === "TW-04") return [2];
+  } else if (scenarioId === "mcp-ops-copilot-manifest") {
+    if (finding.id === "TW-01") return [0, 3];
+    if (finding.id === "TW-02") return [3];
+    if (finding.id === "TW-03") return [2];
+    if (finding.id === "TW-04") return [1];
+  } else if (scenarioId === "rag-readonly-sa") {
+    if (finding.id === "TW-01") return [0, 1];
+    if (finding.id === "TW-02") return [0];
+  }
+
+  const hay = `${finding.title} ${finding.permissionsInvolved.join(" ")} ${finding.businessRiskCategory}`;
+  const matched: number[] = [];
+
+  if (scenarioId === "entra-mail-webhook-sp") {
+    if (/(mail|inbox|exchange)/i.test(hay)) matched.push(0);
+    if (/(file|sharepoint|onedrive|drive)/i.test(hay)) matched.push(1);
+    if (/(directory|user\.read|owner|orphan|secret|credential|ttl)/i.test(hay))
+      matched.push(2);
+    if (/(webhook|egress|external|relay)/i.test(hay)) matched.push(3);
+  } else if (scenarioId === "mcp-ops-copilot-manifest") {
+    if (/(shell|exec|sandbox|rce|command)/i.test(hay)) matched.push(0);
+    if (/(fs_|filesystem|file|merge|pr|code)/i.test(hay)) matched.push(1);
+    if (/(sql|db|database|ddl|postgres)/i.test(hay)) matched.push(2);
+    if (/(sse|port|unauth|fetch|ssrf|secret|metadata)/i.test(hay)) matched.push(3);
+  } else if (scenarioId === "rag-readonly-sa") {
+    if (/(storage|bucket|published|discovery|rag|doc)/i.test(hay)) matched.push(0);
+    if (/(draft|restricted|hr|finance)/i.test(hay)) matched.push(1);
+    if (/(compute|prod)/i.test(hay)) matched.push(2);
+    if (/(egress|vpc|external|network)/i.test(hay)) matched.push(3);
+  } else {
+    // Custom JSON planes: 0=Data Scope, 1=Egress Path, 2=Credentials, 3=Approvals
+    if (/(mail|file|db|sql|storage|bucket|read|write|scope|data)/i.test(hay))
+      matched.push(0);
+    if (/(webhook|egress|fetch|ssrf|url|external|http|sse|network)/i.test(hay))
+      matched.push(1);
+    if (/(secret|token|ttl|key|password|credential|auth|oidc)/i.test(hay))
+      matched.push(2);
+    if (/(hitl|human|approval|owner|orphan|shell|merge|audit)/i.test(hay))
+      matched.push(3);
+  }
+
+  return matched.length > 0 ? matched : [fallbackIndex % 4];
+}
+
 interface AuditorDashboardProps {
   initialLiveConfigured: boolean;
   initialModel: string;
@@ -964,10 +1113,21 @@ export function AuditorDashboard({
   );
   const [selectedTileKey, setSelectedTileKey] = useState<string>("0-0");
   const [lockdownSimulated, setLockdownSimulated] = useState<boolean>(false);
+  const [lockdownTransitionEpoch, setLockdownTransitionEpoch] = useState<number>(0);
+  const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [scanTick, setScanTick] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [flashedCard, setFlashedCard] = useState<{
+    key: string;
+    tone: "fail" | "safe";
+    tick: number;
+  } | null>(null);
+  const [remediationHighlighted, setRemediationHighlighted] =
+    useState<boolean>(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remediationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inventoryRef = useRef<HTMLElement | null>(null);
   const jsonEditorRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -1104,6 +1264,8 @@ owner_team := "${owner}"`;
     return () => {
       active = false;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (remediationTimerRef.current) clearTimeout(remediationTimerRef.current);
     };
   }, []);
 
@@ -1111,6 +1273,50 @@ owner_team := "${owner}"`;
     setToastMsg(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2600);
+  }
+
+  function triggerCardAccentFlash(key: string, tone: "fail" | "safe") {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    setFlashedCard((prev) => ({
+      key,
+      tone,
+      tick: (prev?.tick ?? 0) + 1,
+    }));
+    flashTimerRef.current = setTimeout(() => setFlashedCard(null), 1200);
+  }
+
+  function handleFailPillAction(
+    cardKey: string,
+    contextLabel: string,
+    jumpToRemediation = true
+  ) {
+    triggerCardAccentFlash(cardKey, "fail");
+    if (jumpToRemediation) {
+      if (remediationTimerRef.current) clearTimeout(remediationTimerRef.current);
+      setRemediationHighlighted(true);
+      remediationTimerRef.current = setTimeout(
+        () => setRemediationHighlighted(false),
+        1400
+      );
+      fixSectionRef.current?.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start",
+      });
+      showToast(
+        lens === "plain"
+          ? `Jumped to lockdown fix for ${contextLabel}.`
+          : `Remediation highlighted for ${contextLabel} — simulate lockdown to resolve.`
+      );
+    }
+  }
+
+  function handleSafePillAction(cardKey: string, contextLabel: string) {
+    triggerCardAccentFlash(cardKey, "safe");
+    showToast(
+      lens === "plain"
+        ? `${contextLabel} is verified safe.`
+        : `${contextLabel} satisfies least-privilege bounds.`
+    );
   }
 
   function toggleTheme() {
@@ -1147,6 +1353,8 @@ owner_team := "${owner}"`;
     setSelectedId(id);
     setSelectedTileKey("0-0");
     setLockdownSimulated(false);
+    setLockdownTransitionEpoch((n) => n + 1);
+    setActiveFindingId(null);
     setApiError(null);
 
     if (id === CUSTOM_ID) {
@@ -1215,6 +1423,8 @@ owner_team := "${owner}"`;
     setApiError(null);
     setScanTick((n) => n + 1);
     setLockdownSimulated(false);
+    setLockdownTransitionEpoch((n) => n + 1);
+    setActiveFindingId(null);
 
     const matchesBuiltIn =
       selectedIdentity &&
@@ -1380,6 +1590,34 @@ ${result.remediation.snippet}
     ? 18
     : result.riskScore;
   const effectiveLevel = scoreToLevel(effectiveScore);
+  const animatedScore = useAnimatedScore(effectiveScore, POSTURE_SCORE_DURATION_MS);
+  const animatedScoreDisplay = Math.max(1, Math.min(100, Math.round(animatedScore)));
+  const animatedScoreTone = postureScoreColor(animatedScore);
+
+  const activeFindingTelemetry = useMemo(() => {
+    if (lockdownSimulated || !activeFindingId) {
+      return { nodes: null as number[] | null, label: null as string | null };
+    }
+    const idx = result.toxicWarnings.findIndex((w) => w.id === activeFindingId);
+    if (idx === -1) {
+      return { nodes: null as number[] | null, label: null as string | null };
+    }
+    const finding = result.toxicWarnings[idx];
+    const nodes = mapFindingToTopologyNodes(
+      finding,
+      activeScenario?.id ?? null,
+      idx
+    );
+    const label =
+      lens === "engineer" ? finding.id : finding.businessRiskCategory;
+    return { nodes, label };
+  }, [
+    lockdownSimulated,
+    activeFindingId,
+    result.toxicWarnings,
+    activeScenario?.id,
+    lens,
+  ]);
 
   const accentColor = effectiveCrit ? "var(--signal-red)" : "var(--signal-green)";
   const softBg = effectiveCrit ? "var(--signal-red-bg)" : "var(--signal-green-bg)";
@@ -1468,12 +1706,28 @@ ${result.remediation.snippet}
               "Checks if a team owns it and reviews risky actions.",
             ];
 
+  const lockedPillarNotesPlain = [
+    "Locked to approved read-only scope; broad write and admin keys are revoked.",
+    "Short 1-hour auto-expiring badges replace all saved passwords.",
+    "Outside web exits are blocked by an allowlisted network fence.",
+    "Accountable team owner assigned and human approval required on changes.",
+  ];
+  const lockedPillarNotesEngineer = [
+    "Downscoped to minimal read-only bindings; tenant-wide write/exec grants revoked.",
+    "Migrated to oidc_federated_ephemeral credentials with <= 60m token_ttl_minutes.",
+    "Unverified egress severed; outbound traffic restricted to explicit allowlist / VPC-SC.",
+    "Accountable owner_team assigned with human_in_the_loop: true and SIEM alerting.",
+  ];
+
   const pillarRows = [
     {
       name: lens === "plain" ? "Data Reach" : "Privilege Scope",
       score: radarValues[0],
-      desc:
-        lens === "plain"
+      desc: lockdownSimulated
+        ? lens === "plain"
+          ? lockedPillarNotesPlain[0]
+          : lockedPillarNotesEngineer[0]
+        : lens === "plain"
           ? plainPillarNotes[0]
           : result.scoreBreakdown[0]?.rationale ||
             "Evaluates read/write/delete breadth.",
@@ -1481,8 +1735,11 @@ ${result.remediation.snippet}
     {
       name: lens === "plain" ? "Key Safety" : "Secret Hygiene",
       score: radarValues[1],
-      desc:
-        lens === "plain"
+      desc: lockdownSimulated
+        ? lens === "plain"
+          ? lockedPillarNotesPlain[1]
+          : lockedPillarNotesEngineer[1]
+        : lens === "plain"
           ? plainPillarNotes[1]
           : result.scoreBreakdown[2]?.rationale ||
             "Checks credential_type and token_ttl_minutes.",
@@ -1490,8 +1747,11 @@ ${result.remediation.snippet}
     {
       name: lens === "plain" ? "Outside Exit" : "Egress Control",
       score: radarValues[2],
-      desc:
-        lens === "plain"
+      desc: lockdownSimulated
+        ? lens === "plain"
+          ? lockedPillarNotesPlain[2]
+          : lockedPillarNotesEngineer[2]
+        : lens === "plain"
           ? plainPillarNotes[2]
           : result.scoreBreakdown[1]?.rationale ||
             "Checks webhooks, SSRF exposure, and VPC perimeter.",
@@ -1499,8 +1759,11 @@ ${result.remediation.snippet}
     {
       name: lens === "plain" ? "Human Check" : "HITL Guardrails",
       score: radarValues[3],
-      desc:
-        lens === "plain"
+      desc: lockdownSimulated
+        ? lens === "plain"
+          ? lockedPillarNotesPlain[3]
+          : lockedPillarNotesEngineer[3]
+        : lens === "plain"
           ? plainPillarNotes[3]
           : result.scoreBreakdown[3]?.rationale ||
             "Checks owner_team, human_in_the_loop, and SIEM alerts.",
@@ -1534,7 +1797,7 @@ ${result.remediation.snippet}
 
   const complianceCards = [
     {
-      code: "OWASP LLM06",
+      code: lens === "plain" ? "BOT POWER LIMIT" : "OWASP LLM06",
       title: lens === "plain" ? "Excessive Bot Power" : "Excessive Agency",
       pass: owaspPass,
       owaspTag: "OWASP LLM06:2025",
@@ -1549,7 +1812,7 @@ ${result.remediation.snippet}
             : "Write, send, or exec capabilities run without least-privilege scoping or HITL confirmation.",
     },
     {
-      code: "OWASP LLM01",
+      code: lens === "plain" ? "TRICK-PROOFING" : "OWASP LLM01",
       title: lens === "plain" ? "Trick Instructions" : "Prompt Injection",
       pass: owaspPass,
       owaspTag: "OWASP LLM01:2025",
@@ -1564,7 +1827,7 @@ ${result.remediation.snippet}
             : "Untrusted input shares execution context with privileged tools or external egress.",
     },
     {
-      code: "NIST AI RMF",
+      code: lens === "plain" ? "DATA FENCES" : "NIST AI RMF",
       title:
         lens === "plain"
           ? "Access Boundaries"
@@ -1582,7 +1845,7 @@ ${result.remediation.snippet}
             : "Missing scoped RBAC/IAM isolation, accountable owner_team, or HITL boundaries.",
     },
     {
-      code: "ISO 42001 / SOC 2",
+      code: lens === "plain" ? "KEYS & LOGS" : "ISO 42001 / SOC 2",
       title:
         lens === "plain" ? "Key Hygiene & Logs" : "A.6.2 · CC6.1 Access",
       pass: isoPass && socPass,
@@ -1708,6 +1971,29 @@ ${result.remediation.snippet}
 
   const removedPills = result.remediation.removedPermissions;
   const keptPills = result.remediation.retainedPermissions;
+  const displayRemovedPills =
+    lens === "plain" && activeScenario?.plain.plainRemoved
+      ? activeScenario.plain.plainRemoved
+      : removedPills;
+  const displayKeptPills =
+    lens === "plain" && activeScenario?.plain.plainKept
+      ? activeScenario.plain.plainKept
+      : keptPills;
+
+  // Single source of truth for standing vs. target key/scope counts across Steps 3 & 5
+  const targetGrantCount = Math.max(1, keptPills.length);
+  const standingGrantCount = isCritical
+    ? removedPills.length + keptPills.length
+    : targetGrantCount;
+  const effectiveGrantCount = lockdownSimulated
+    ? targetGrantCount
+    : standingGrantCount;
+  const unusedGrantCount = Math.max(0, effectiveGrantCount - targetGrantCount);
+  const unusedGrantPct = Math.round(
+    (unusedGrantCount / Math.max(1, effectiveGrantCount)) * 100
+  );
+  const usedGrantPct = 100 - unusedGrantPct;
+
   const exposedCount = lockdownSimulated
     ? 0
     : blastTargets.filter((t) => t.exposed).length;
@@ -1728,14 +2014,14 @@ ${result.remediation.snippet}
 
       {/* TOP NAVIGATION BAR (sticky on tablet/desktop only so mobile keeps full viewport height) */}
       <header className="z-40 border-b border-[var(--hairline)] bg-[var(--canvas)]/90 backdrop-blur-md md:sticky md:top-0">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
           {/* Brand Identity */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <div
-              className="flex h-9 w-9 items-center justify-center rounded-xl shadow-xs"
+              className="flex h-8 w-8 items-center justify-center rounded-xl shadow-xs sm:h-9 sm:w-9"
               style={{ backgroundColor: "var(--ink)", color: "var(--surface)" }}
             >
-              <Box className="h-5 w-5" aria-hidden="true" />
+              <Box className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -1746,7 +2032,7 @@ ${result.remediation.snippet}
                   NHI MANUAL 5.0
                 </span>
               </div>
-              <p className="font-ui text-xs text-[var(--ink-secondary)]">
+              <p className="hidden font-ui text-xs text-[var(--ink-secondary)] sm:block">
                 {lens === "plain"
                   ? "Plain-language safety audit for AI bots"
                   : "Least-privilege review for NHIs & MCP tools"}
@@ -1755,12 +2041,12 @@ ${result.remediation.snippet}
           </div>
 
           {/* Audience Lens Switcher */}
-          <div className="segmented-pill flex items-center" role="group" aria-label="Audience lens">
+          <div className="segmented-pill order-3 flex w-full items-center sm:order-none sm:w-auto" role="group" aria-label="Audience lens">
             <button
               type="button"
               onClick={() => setLens("plain")}
               aria-pressed={lens === "plain"}
-              className={`segmented-item min-h-[38px] cursor-pointer px-3.5 py-1.5 font-ui text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0 ${
+              className={`segmented-item min-h-[34px] flex-1 cursor-pointer px-3 py-1 font-ui text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:flex-none sm:px-3.5 sm:py-1.5 md:min-h-0 ${
                 lens === "plain"
                   ? "segmented-item-active"
                   : "text-[var(--ink-birch-secondary)] hover:text-[var(--ink)]"
@@ -1772,7 +2058,7 @@ ${result.remediation.snippet}
               type="button"
               onClick={() => setLens("engineer")}
               aria-pressed={lens === "engineer"}
-              className={`segmented-item min-h-[38px] cursor-pointer px-3.5 py-1.5 font-ui text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0 ${
+              className={`segmented-item min-h-[34px] flex-1 cursor-pointer px-3 py-1 font-ui text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:flex-none sm:px-3.5 sm:py-1.5 md:min-h-0 ${
                 lens === "engineer"
                   ? "segmented-item-active"
                   : "text-[var(--ink-birch-secondary)] hover:text-[var(--ink)]"
@@ -1783,13 +2069,13 @@ ${result.remediation.snippet}
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {liveConfigured ? (
               <button
                 type="button"
                 onClick={() => setForceDemo((d) => !d)}
                 title={`Model: ${modelName}`}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3 py-1.5 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-2.5 py-1.5 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)] sm:px-3"
               >
                 {forceDemo ? (
                   <>
@@ -1809,7 +2095,7 @@ ${result.remediation.snippet}
               type="button"
               onClick={runAudit}
               disabled={!jsonCheck.valid || isAuditing}
-              className="min-h-[38px] cursor-pointer rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3.5 py-1.5 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:opacity-45 md:min-h-0"
+              className="min-h-[34px] cursor-pointer rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-2.5 py-1 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:opacity-45 sm:px-3.5 sm:py-1.5 md:min-h-0"
             >
               {isAuditing ? "Checking..." : "Re-Check"}
             </button>
@@ -1818,7 +2104,7 @@ ${result.remediation.snippet}
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === "light" ? "Titanium Dark" : "Nordic Light"} theme`}
-              className="min-h-[38px] cursor-pointer rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3.5 py-1.5 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
+              className="min-h-[34px] cursor-pointer rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-2.5 py-1 font-ui text-xs font-semibold shadow-xs transition-colors hover:border-[var(--hairline-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:px-3.5 sm:py-1.5 md:min-h-0"
             >
               {theme === "light" ? "Titanium Dark" : "Nordic Light"}
             </button>
@@ -1828,21 +2114,21 @@ ${result.remediation.snippet}
 
       <main
         id="main-content"
-        className="mx-auto max-w-7xl space-y-8 px-4 pt-8 sm:px-6 lg:px-8"
+        className="mx-auto max-w-7xl space-y-6 px-4 pt-5 sm:space-y-7 sm:px-6 sm:pt-6 lg:px-8"
       >
         {/* ENTERPRISE FLEET POSTURE BAR — restrained monochrome telemetry */}
         <section
           aria-label="Enterprise NHI fleet posture overview"
-          className="nordic-card p-4 sm:px-6 sm:py-4"
+          className="nordic-card px-4 py-3 sm:px-6 sm:py-3.5"
         >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
               <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <div className="arch-eyebrow">
                   {lens === "plain" ? "AI Bots Tracked" : "Discovered NHIs"}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ink)] sm:text-2xl">
                     42
                   </span>
                   <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
@@ -1856,11 +2142,11 @@ ${result.remediation.snippet}
                 onClick={() => selectScenario("entra-mail-webhook-sp")}
                 className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
               >
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <div className="arch-eyebrow">
                   {lens === "plain" ? "Risky Chains" : "Toxic Combos"}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ink)] sm:text-2xl">
                     6
                   </span>
                   <span className="font-mono text-[10px] text-[var(--ink-secondary)] underline-offset-2 group-hover:underline">
@@ -1874,11 +2160,11 @@ ${result.remediation.snippet}
                 onClick={() => selectScenario("mcp-ops-copilot-manifest")}
                 className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
               >
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <div className="arch-eyebrow">
                   {lens === "plain" ? "No Owner Listed" : "Orphaned NHIs"}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ink)] sm:text-2xl">
                     11
                   </span>
                   <span className="font-mono text-[10px] text-[var(--ink-secondary)] underline-offset-2 group-hover:underline">
@@ -1892,11 +2178,11 @@ ${result.remediation.snippet}
                 onClick={() => selectScenario("entra-mail-webhook-sp")}
                 className="group cursor-pointer rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-birch)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
               >
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+                <div className="arch-eyebrow">
                   {lens === "plain" ? "Unused Keys" : "Unused Scopes"}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-heading text-2xl font-bold tabular-nums text-[var(--ink)]">
+                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ink)] sm:text-2xl">
                     78%
                   </span>
                   <span className="font-mono text-[10px] text-[var(--ink-secondary)]">
@@ -1906,22 +2192,22 @@ ${result.remediation.snippet}
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-              <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--hairline)] pt-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+              <span className="arch-eyebrow mr-1">
                 Quick Jump
               </span>
               {[
                 {
                   id: "entra-mail-webhook-sp",
-                  label: lens === "plain" ? "Email Bot" : "Email SP",
+                  label: lens === "plain" ? "Email" : "Email SP",
                 },
                 {
                   id: "mcp-ops-copilot-manifest",
-                  label: lens === "plain" ? "Coding Bot" : "Ops MCP",
+                  label: lens === "plain" ? "Coding" : "Ops MCP",
                 },
                 {
                   id: "rag-readonly-sa",
-                  label: lens === "plain" ? "Handbook Bot" : "RAG SA",
+                  label: lens === "plain" ? "Handbook" : "RAG SA",
                 },
               ].map((pill) => {
                 const active = selectedId === pill.id;
@@ -1931,7 +2217,7 @@ ${result.remediation.snippet}
                     type="button"
                     onClick={() => selectScenario(pill.id)}
                     aria-pressed={active}
-                    className="min-h-[34px] cursor-pointer rounded-[4px] border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
+                    className="min-h-[32px] cursor-pointer whitespace-nowrap rounded-[4px] border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
                     style={
                       active
                         ? {
@@ -1956,21 +2242,21 @@ ${result.remediation.snippet}
 
         {/* STEP 1: CHOOSE AN AI BOT TO INSPECT */}
         <section>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2">
               <span className="step-pin">1</span>
               <span className="font-ui text-xs font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 {lens === "plain" ? "Choose an AI Bot" : "Select Identity Manifest"}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
+            <span className="arch-eyebrow">
               {lens === "plain"
                 ? "PLAIN ENGLISH · BUSINESS RISK VIEW"
                 : "ENGINEER SPEC · IAM / GRC VIEW"}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-4">
             {SCENARIO_LIST.map((s) => {
               const sCopy = s[lens];
               const isActive = s.id === selectedId;
@@ -1981,43 +2267,42 @@ ${result.remediation.snippet}
                   type="button"
                   onClick={() => selectScenario(s.id)}
                   aria-pressed={isActive}
-                  className={`scenario-tile flex cursor-pointer flex-col justify-between gap-3 p-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  className={`scenario-tile flex min-h-[132px] cursor-pointer flex-col justify-between gap-3 p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[144px] sm:p-5 ${
                     isActive ? "scenario-tile-active" : ""
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="whitespace-nowrap font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="arch-eyebrow whitespace-nowrap">
                       {s.caseCode}
                     </span>
                     <span
-                      className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 font-ui text-xs font-semibold"
-                      style={{
-                        backgroundColor: isCrit
-                          ? "var(--signal-red-bg)"
-                          : "var(--surface-birch)",
-                        color: isCrit ? "var(--signal-red-text)" : "var(--ink-secondary)",
-                        border: isCrit
-                          ? "1px solid var(--signal-red-border)"
-                          : "1px solid var(--hairline)",
-                      }}
+                      className={`shrink-0 px-2.5 py-0.5 text-[10.5px] uppercase ${
+                        isCrit ? "status-pill-fail" : "status-pill-safe"
+                      }`}
                     >
+                      <span
+                        aria-hidden="true"
+                        className={
+                          isCrit ? "status-pill-dot-fail" : "status-pill-dot-safe"
+                        }
+                      />
                       {sCopy.tabBadge}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex items-center gap-3">
                     <Image
                       src={s.asset.src}
                       alt={s.asset.alt}
-                      width={56}
-                      height={56}
+                      width={52}
+                      height={52}
                       loading="eager"
-                      className="hardware-icon-float h-14 w-14 shrink-0 object-contain select-none"
+                      className="hardware-icon-float h-12 w-12 shrink-0 object-contain select-none sm:h-13 sm:w-13"
                     />
                     <div className="min-w-0">
-                      <div className="font-heading text-lg font-bold leading-snug">
+                      <div className="font-heading text-base font-bold leading-snug tracking-tight">
                         {sCopy.tabTitle}
                       </div>
-                      <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
+                      <div className="mt-0.5 font-ui text-xs leading-snug text-[var(--ink-secondary)]">
                         {sCopy.tabSub}
                       </div>
                     </div>
@@ -2031,28 +2316,28 @@ ${result.remediation.snippet}
               type="button"
               onClick={() => selectScenario(CUSTOM_ID)}
               aria-pressed={selectedId === CUSTOM_ID}
-              className={`scenario-tile flex cursor-pointer flex-col justify-between gap-3 p-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+              className={`scenario-tile flex min-h-[132px] cursor-pointer flex-col justify-between gap-3 p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[144px] sm:p-5 ${
                 selectedId === CUSTOM_ID ? "scenario-tile-active" : ""
               }`}
               style={{ borderStyle: selectedId === CUSTOM_ID ? "solid" : "dashed" }}
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                <span className="arch-eyebrow whitespace-nowrap">
                   CUSTOM JSON
                 </span>
-                <span className="rounded-full bg-[var(--surface-birch)] px-2.5 py-0.5 font-ui text-xs font-semibold text-[var(--ink-secondary)]">
+                <span className="rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)] px-2.5 py-0.5 font-ui text-xs font-semibold text-[var(--ink-secondary)]">
                   Editable
                 </span>
               </div>
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface-birch)]">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--hairline)] bg-[var(--surface-birch)] sm:h-13 sm:w-13">
                   <Braces className="h-5 w-5 text-[var(--ink-secondary)]" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-heading text-lg font-bold leading-snug">
-                    {lens === "plain" ? "Paste Your Own Bot" : "Custom Manifest"}
+                  <div className="font-heading text-base font-bold leading-snug tracking-tight">
+                    {lens === "plain" ? "Custom Bot JSON" : "Custom Manifest"}
                   </div>
-                  <div className="mt-1 font-ui text-xs text-[var(--ink-secondary)]">
+                  <div className="mt-0.5 font-ui text-xs leading-snug text-[var(--ink-secondary)]">
                     {lens === "plain"
                       ? "Check any account or agent setup"
                       : "Audit raw JSON via /api/audit"}
@@ -2080,7 +2365,15 @@ ${result.remediation.snippet}
         )}
 
         {/* HERO VERDICT + FIG 1 3D ACCESS TOPOLOGY (grounded card, FIG 1 leads dynamically) */}
-        <section className="nordic-card relative">
+        <section
+          className={`nordic-card relative ${
+            flashedCard?.key === "hero-verdict"
+              ? flashedCard.tone === "fail"
+                ? "card-accent-flash-fail"
+                : "card-accent-flash-safe"
+              : ""
+          }`}
+        >
           {scanTick > 0 && (
             <div
               key={scanTick}
@@ -2096,49 +2389,68 @@ ${result.remediation.snippet}
 
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left 7 Cols: Quiet Confidence Verdict */}
-            <div className="flex flex-col justify-between gap-7 rounded-t-[20px] border-b border-[var(--hairline)] p-7 sm:p-9 lg:col-span-7 lg:rounded-l-[20px] lg:rounded-tr-none lg:border-r lg:border-b-0">
-              <div className="space-y-4">
+            <div className="flex min-w-0 flex-col justify-between gap-5 rounded-t-[20px] border-b border-[var(--hairline)] p-6 sm:p-7 lg:col-span-7 lg:rounded-l-[20px] lg:rounded-tr-none lg:border-r lg:border-b-0">
+              <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center gap-3">
                   <Image
                     src={activeAsset.src}
                     alt={activeAsset.alt}
-                    width={48}
-                    height={48}
+                    width={44}
+                    height={44}
                     loading="eager"
-                    className="hardware-icon-float h-12 w-12 shrink-0 object-contain select-none"
+                    className="hardware-icon-float h-11 w-11 shrink-0 object-contain select-none"
                   />
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-ui text-xs font-semibold"
-                      style={{
-                        backgroundColor: softBg,
-                        color: effectiveRedText,
-                        borderColor: effectiveCrit
-                          ? "var(--signal-red-border)"
-                          : "var(--signal-green-border)",
-                      }}
+                    <button
+                      key={
+                        effectiveCrit
+                          ? "hero-pill-fail"
+                          : `hero-pill-safe-${lockdownTransitionEpoch}`
+                      }
+                      type="button"
+                      onClick={() =>
+                        effectiveCrit
+                          ? handleFailPillAction(
+                              "hero-verdict",
+                              copy?.tabTitle || customDisplayName,
+                              true
+                            )
+                          : handleSafePillAction(
+                              "hero-verdict",
+                              copy?.tabTitle || customDisplayName
+                            )
+                      }
+                      className={`status-pill-interactive px-3 py-1 text-[11px] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                        effectiveCrit
+                          ? "status-pill-fail"
+                          : "status-pill-safe status-pill-shimmer"
+                      }`}
                     >
                       <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: accentColor }}
+                        aria-hidden="true"
+                        className={
+                          effectiveCrit
+                            ? "status-pill-dot-fail"
+                            : "status-pill-dot-safe"
+                        }
                       />
                       {lockdownSimulated
                         ? lens === "plain"
-                          ? "Safe Lockdown Preview"
-                          : "Target Least-Privilege State"
+                          ? "SAFE · Lockdown Preview"
+                          : "SAFE · Least-Privilege Active"
                         : copy?.verdictBadge || `${effectiveLevel} · ${result.leastPrivilegeVerdict}`}
-                    </span>
-                    <span className="font-mono text-xs text-[var(--ink-secondary)]">
+                    </button>
+                    <span className="arch-eyebrow">
                       {copy?.dossierCode || `CUSTOM // ${customDisplayName}`}
                     </span>
                   </div>
                 </div>
 
-                <h1 className="font-heading text-2xl leading-[1.15] font-bold tracking-tight sm:text-4xl">
+                <h1 className="font-heading text-[24px] leading-[1.15] font-bold tracking-tight sm:text-[31px]">
                   {lockdownSimulated
                     ? lens === "plain"
-                      ? "With the fix applied, extra keys are removed and outside exits stay sealed."
-                      : "Target least-privilege posture: scoped read-only bindings with perimeter egress lock."
+                      ? "Extra keys are removed and outside exits stay sealed."
+                      : "Target least-privilege posture: read-only bindings with perimeter egress lock."
                     : copy?.headline ||
                       (lens === "plain"
                         ? result.riskScore >= 60
@@ -2146,10 +2458,10 @@ ${result.remediation.snippet}
                           : result.riskScore >= 30
                             ? "This custom setup needs tighter limits on keys or outside access."
                             : "This custom setup looks contained with minimal detected risk."
-                        : `Custom manifest "${customDisplayName}" flagged ${result.toxicWarnings.length} risk finding${result.toxicWarnings.length === 1 ? "" : "s"}.`)}
+                        : `Custom manifest "${customDisplayName}" flagged ${result.toxicWarnings.length} risk ${result.toxicWarnings.length === 1 ? "finding" : "findings"}.`)}
                 </h1>
 
-                <p className="max-w-2xl text-base leading-relaxed text-[var(--ink-secondary)]">
+                <p className="max-w-2xl text-[15px] leading-relaxed text-[var(--ink-secondary)]">
                   {lockdownSimulated
                     ? lens === "plain"
                       ? "No risky permissions or unverified outside links remain active in this preview."
@@ -2160,24 +2472,13 @@ ${result.remediation.snippet}
                 {/* OWASP LLM Top 10 & MITRE ATLAS Control Tag Strip in Security Engineer Spec mode */}
                 {lens === "engineer" && heroFrameworkTags.length > 0 && (
                   <div
-                    className="flex flex-wrap items-center gap-1.5 pt-1"
+                    className="flex flex-wrap items-center gap-1.5"
                     aria-label="Mapped OWASP LLM Top 10 and MITRE ATLAS controls"
                   >
                     {heroFrameworkTags.map((tag) => (
                       <span
                         key={tag.label}
-                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-semibold"
-                        style={{
-                          backgroundColor: lockdownSimulated
-                            ? "var(--signal-green-bg)"
-                            : "var(--surface-birch)",
-                          borderColor: lockdownSimulated
-                            ? "var(--signal-green-border)"
-                            : "var(--hairline-strong)",
-                          color: lockdownSimulated
-                            ? "var(--signal-green)"
-                            : "var(--ink)",
-                        }}
+                        className="rounded-[4px] border border-[var(--hairline)] bg-[var(--surface-birch)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]"
                       >
                         {tag.label}
                       </span>
@@ -2187,16 +2488,25 @@ ${result.remediation.snippet}
               </div>
 
               {/* Apple Health-Inspired Telemetry Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--hairline)] pt-5 sm:gap-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--hairline)] pt-4 sm:gap-5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sm:gap-5">
-                  <RiskGauge score={effectiveScore} level={effectiveLevel} />
+                  <RiskGauge
+                    score={effectiveScore}
+                    animatedScore={animatedScore}
+                    level={effectiveLevel}
+                  />
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
-                      RISK SCORE
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                      <span
+                        aria-hidden="true"
+                        className="mechanical-spring h-1.5 w-1.5 rounded-full transition-colors duration-[220ms]"
+                        style={{ backgroundColor: animatedScoreTone }}
+                      />
+                      <span>RISK SCORE</span>
                     </div>
                     <div className="flex items-baseline gap-1">
                       <span className="font-heading text-3xl font-bold tabular-nums">
-                        {effectiveScore}
+                        {animatedScoreDisplay}
                       </span>
                       <span className="font-mono text-xs text-[var(--ink-secondary)]">
                         / 100
@@ -2242,9 +2552,9 @@ ${result.remediation.snippet}
             </div>
 
             {/* Right 5 Cols: Warm Birch FIG 1 3D Plinth Column */}
-            <div className="flex flex-col justify-between rounded-b-[20px] bg-[var(--surface-birch)] p-7 lg:col-span-5 lg:rounded-r-[20px] lg:rounded-bl-none">
+            <div className="flex min-w-0 flex-col justify-between rounded-b-[20px] bg-[var(--surface-birch)] p-6 lg:col-span-5 lg:rounded-r-[20px] lg:rounded-bl-none">
               <div className="mb-3 flex items-center justify-between">
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--ink)]">
+                <span className="arch-eyebrow !text-[var(--ink)]">
                   FIG 1 · ACCESS TOPOLOGY
                 </span>
                 <span
@@ -2269,6 +2579,9 @@ ${result.remediation.snippet}
                           ? [0, 1]
                           : []
                   }
+                  highlightedNodes={activeFindingTelemetry.nodes}
+                  activeFindingLabel={activeFindingTelemetry.label}
+                  transitionEpoch={lockdownTransitionEpoch}
                   isCritical={isCritical}
                   lockdownSimulated={lockdownSimulated}
                   isDark={isDark}
@@ -2311,12 +2624,12 @@ ${result.remediation.snippet}
         </section>
 
         {/* STEP 2: FIG 2 · 3-PANEL ISOMETRIC SEQUENCE DIAGRAM */}
-        <section className="nordic-card p-7 sm:p-9">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-5">
+        <section className="nordic-card p-6 sm:p-8">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-5">
             <div className="flex items-center gap-3">
               <span className="step-pin">2</span>
               <div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                <span className="arch-eyebrow block">
                   FIG 2 · SEQUENCE DIAGRAM
                 </span>
                 <h2 className="font-heading text-xl font-bold sm:text-2xl">
@@ -2327,7 +2640,7 @@ ${result.remediation.snippet}
                 </h2>
               </div>
             </div>
-            <span className="rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)] px-3 py-1 font-mono text-[11px] text-[var(--ink-secondary)]">
+            <span className="arch-eyebrow rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)] px-3 py-1">
               {lens === "plain"
                 ? "3-STEP STORY"
                 : effectiveCrit
@@ -2336,7 +2649,7 @@ ${result.remediation.snippet}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {sequenceSteps.map((step, idx) => (
               <article
                 key={step.step}
@@ -2348,10 +2661,12 @@ ${result.remediation.snippet}
                   isDark={isDark}
                 />
                 <div>
-                  <div
-                    className="font-mono text-[11px] font-bold"
-                    style={{ color: accentColor }}
-                  >
+                  <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold tracking-[0.06em] text-[var(--ink-secondary)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: accentColor }}
+                    />
                     {step.step}
                   </div>
                   <h3 className="mt-1 font-heading text-lg font-bold">
@@ -2367,14 +2682,14 @@ ${result.remediation.snippet}
         </section>
 
         {/* STEPS 3–6: TWO-COLUMN HARDWARE KEYCHAIN & REMEDIATION */}
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
           {/* LEFT 5 COLS: STEP 3 / FIG 3 · ASSIGNED KEYS (sticky on desktop to eliminate empty column whitespace) */}
           <aside
             ref={inventoryRef}
-            className="nordic-card space-y-6 p-7 lg:sticky lg:top-[84px] lg:col-span-5"
+            className="nordic-card min-w-0 space-y-5 p-6 sm:p-7 lg:sticky lg:top-[84px] lg:col-span-5"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] pb-4">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] pb-4">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <span className="step-pin">3</span>
                 <Image
                   src={HARDWARE_ASSETS.keyToken.src}
@@ -2383,11 +2698,11 @@ ${result.remediation.snippet}
                   height={40}
                   className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
                 />
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                <div className="min-w-0">
+                  <span className="arch-eyebrow block">
                     FIG 3 · ASSIGNED KEYS
                   </span>
-                  <h2 className="font-heading text-xl font-bold">
+                  <h2 className="font-heading text-xl font-bold leading-snug sm:text-2xl">
                     {lens === "plain"
                       ? "Inspect Assigned Keys"
                       : "Audit Credentials & Scopes"}
@@ -2395,7 +2710,7 @@ ${result.remediation.snippet}
                 </div>
               </div>
 
-              <div className="segmented-pill flex items-center" role="group" aria-label="Inventory view">
+              <div className="segmented-pill flex shrink-0 items-center" role="group" aria-label="Inventory view">
                 <button
                   type="button"
                   onClick={() => setLeftPane("summary")}
@@ -2429,6 +2744,7 @@ ${result.remediation.snippet}
                 <ContainmentChamber3D
                   isExposed={effectiveCrit}
                   lens={lens}
+                  transitionEpoch={lockdownTransitionEpoch}
                   isDark={isDark}
                 />
 
@@ -2456,7 +2772,9 @@ ${result.remediation.snippet}
                         style={{ backgroundColor: softBg, color: effectiveRedText }}
                       >
                         {lockdownSimulated
-                          ? "Scoped OIDC"
+                          ? lens === "plain"
+                            ? "1-Hour Auto Badge"
+                            : "Scoped OIDC (60m)"
                           : copy?.authBadge || "Custom Config"}
                       </span>
                     </div>
@@ -2466,7 +2784,7 @@ ${result.remediation.snippet}
                       className="font-heading text-xl font-bold tabular-nums"
                       style={{ color: accentColor }}
                     >
-                      {lockdownSimulated ? "15m" : copy?.ttlValue || "CHECK"}
+                      {lockdownSimulated ? "60m" : copy?.ttlValue || "CHECK"}
                     </div>
                     <div className="font-mono text-[10px] uppercase text-[var(--ink-secondary)]">
                       {copy?.ttlLabel || "TTL"}
@@ -2474,148 +2792,166 @@ ${result.remediation.snippet}
                   </div>
                 </div>
 
-                {/* NHI Lifecycle & Hygiene Metadata Grid (lens-aware labels) */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="nordic-subcard p-3">
-                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      {lens === "plain" ? "Owning Team" : "owner_team"}
+                {/* NHI Lifecycle & Hygiene Metadata Grid — restrained monochrome values + semantic dot */}
+                {(() => {
+                  const ownerFail = result.nhiHygiene.isOrphaned && !lockdownSimulated;
+                  const credFail =
+                    !lockdownSimulated &&
+                    /(static|none_unauth)/i.test(result.nhiHygiene.credentialType);
+                  const ttlFail =
+                    !lockdownSimulated &&
+                    (result.nhiHygiene.tokenTtlMinutes === null ||
+                      result.nhiHygiene.tokenTtlMinutes === 0 ||
+                      result.nhiHygiene.tokenTtlMinutes > 60);
+                  const hitlPass = lockdownSimulated || result.nhiHygiene.humanInTheLoop;
+                  return (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="nordic-subcard p-3">
+                        <div className="arch-eyebrow !text-[9.5px]">
+                          {lens === "plain" ? "Owning Team" : "owner_team"}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: ownerFail
+                                ? "var(--signal-red)"
+                                : "var(--signal-green)",
+                            }}
+                          />
+                          <span className="truncate">
+                            {lockdownSimulated
+                              ? lens === "plain"
+                                ? "Security Team"
+                                : "assigned-iam-team"
+                              : result.nhiHygiene.isOrphaned
+                                ? lens === "plain"
+                                  ? "None Assigned"
+                                  : "ORPHANED"
+                                : result.nhiHygiene.ownerTeam}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="nordic-subcard p-3">
+                        <div className="arch-eyebrow !text-[9.5px]">
+                          {lens === "plain" ? "Sign-In Type" : "credential_type"}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: credFail
+                                ? "var(--signal-red)"
+                                : "var(--signal-green)",
+                            }}
+                          />
+                          <span className="truncate">
+                            {lockdownSimulated
+                              ? lens === "plain"
+                                ? "Auto Badge"
+                                : "oidc_federated"
+                              : lens === "plain"
+                                ? /none_unauth/i.test(result.nhiHygiene.credentialType)
+                                  ? "No Sign-In"
+                                  : /static/i.test(result.nhiHygiene.credentialType)
+                                    ? "Saved Password"
+                                    : "Auto Badge"
+                                : result.nhiHygiene.credentialType}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="nordic-subcard p-3">
+                        <div className="arch-eyebrow !text-[9.5px]">
+                          {lens === "plain" ? "Key Lifetime" : "token_ttl_minutes"}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: ttlFail
+                                ? "var(--signal-red)"
+                                : "var(--signal-green)",
+                            }}
+                          />
+                          <span className="truncate">
+                            {lockdownSimulated
+                              ? lens === "plain"
+                                ? "1 Hour"
+                                : "60m max"
+                              : result.nhiHygiene.tokenTtlMinutes === 0
+                                ? lens === "plain"
+                                  ? "Never Expires"
+                                  : "0 (open)"
+                                : result.nhiHygiene.tokenTtlMinutes !== null
+                                  ? lens === "plain"
+                                    ? result.nhiHygiene.tokenTtlMinutes >= 1440
+                                      ? `${Math.round(result.nhiHygiene.tokenTtlMinutes / 1440)} Days`
+                                      : `${result.nhiHygiene.tokenTtlMinutes} Min`
+                                    : `${result.nhiHygiene.tokenTtlMinutes.toLocaleString()}m`
+                                  : lens === "plain"
+                                    ? "Not Set"
+                                    : "unset"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="nordic-subcard p-3">
+                        <div className="arch-eyebrow !text-[9.5px]">
+                          {lens === "plain" ? "Human Approval" : "human_in_the_loop"}
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: hitlPass
+                                ? "var(--signal-green)"
+                                : "var(--signal-red)",
+                            }}
+                          />
+                          <span className="truncate">
+                            {hitlPass
+                              ? lens === "plain"
+                                ? "On (Required)"
+                                : "true"
+                              : lens === "plain"
+                                ? "Off (Auto-Run)"
+                                : "false"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div
-                      className="mt-1 truncate font-mono text-[11px] font-bold"
-                      style={{
-                        color:
-                          result.nhiHygiene.isOrphaned && !lockdownSimulated
-                            ? "var(--signal-red-text)"
-                            : "var(--ink)",
-                      }}
-                    >
-                      {lockdownSimulated
-                        ? lens === "plain"
-                          ? "Security Team"
-                          : "assigned-iam-team"
-                        : result.nhiHygiene.isOrphaned
-                          ? lens === "plain"
-                            ? "None Assigned"
-                            : "ORPHANED"
-                          : result.nhiHygiene.ownerTeam}
-                    </div>
-                  </div>
-                  <div className="nordic-subcard p-3">
-                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      {lens === "plain" ? "Sign-In Type" : "credential_type"}
-                    </div>
-                    <div
-                      className="mt-1 truncate font-mono text-[11px] font-bold"
-                      style={{
-                        color:
-                          !lockdownSimulated &&
-                          /(static|none_unauth)/i.test(result.nhiHygiene.credentialType)
-                            ? "var(--signal-red-text)"
-                            : "var(--signal-green)",
-                      }}
-                    >
-                      {lockdownSimulated
-                        ? lens === "plain"
-                          ? "Auto Badge"
-                          : "oidc_federated"
-                        : lens === "plain"
-                          ? /none_unauth/i.test(result.nhiHygiene.credentialType)
-                            ? "No Sign-In"
-                            : /static/i.test(result.nhiHygiene.credentialType)
-                              ? "Saved Password"
-                              : "Auto Badge"
-                          : result.nhiHygiene.credentialType}
-                    </div>
-                  </div>
-                  <div className="nordic-subcard p-3">
-                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      {lens === "plain" ? "Key Lifetime" : "token_ttl_minutes"}
-                    </div>
-                    <div
-                      className="mt-1 font-mono text-[11px] font-bold tabular-nums"
-                      style={{
-                        color:
-                          !lockdownSimulated &&
-                          (result.nhiHygiene.tokenTtlMinutes === null ||
-                            result.nhiHygiene.tokenTtlMinutes === 0 ||
-                            result.nhiHygiene.tokenTtlMinutes > 60)
-                            ? "var(--signal-red-text)"
-                            : "var(--signal-green)",
-                      }}
-                    >
-                      {lockdownSimulated
-                        ? lens === "plain"
-                          ? "1 Hour"
-                          : "60m max"
-                        : result.nhiHygiene.tokenTtlMinutes === 0
-                          ? lens === "plain"
-                            ? "Never Expires"
-                            : "0 (open)"
-                          : result.nhiHygiene.tokenTtlMinutes !== null
-                            ? lens === "plain"
-                              ? result.nhiHygiene.tokenTtlMinutes >= 1440
-                                ? `${Math.round(result.nhiHygiene.tokenTtlMinutes / 1440)} Days`
-                                : `${result.nhiHygiene.tokenTtlMinutes} Min`
-                              : `${result.nhiHygiene.tokenTtlMinutes.toLocaleString()}m`
-                            : lens === "plain"
-                              ? "Not Set"
-                              : "unset"}
-                    </div>
-                  </div>
-                  <div className="nordic-subcard p-3">
-                    <div className="font-mono text-[9.5px] font-bold uppercase tracking-wider text-[var(--ink-secondary)]">
-                      {lens === "plain" ? "Human Approval" : "human_in_the_loop"}
-                    </div>
-                    <div
-                      className="mt-1 font-mono text-[11px] font-bold"
-                      style={{
-                        color:
-                          lockdownSimulated || result.nhiHygiene.humanInTheLoop
-                            ? "var(--signal-green)"
-                            : "var(--signal-red-text)",
-                      }}
-                    >
-                      {lockdownSimulated || result.nhiHygiene.humanInTheLoop
-                        ? lens === "plain"
-                          ? "On (Required)"
-                          : "true"
-                        : lens === "plain"
-                          ? "Off (Auto-Run)"
-                          : "false"}
-                    </div>
-                  </div>
-                </div>
+                  );
+                })()}
 
-                {/* Privilege Capacity Bar with Vertical Threshold Marker */}
+                {/* Privilege Capacity Bar with Vertical Threshold Marker (single source of truth counts) */}
                 <div className="nordic-subcard space-y-2.5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="arch-eyebrow !text-[10px]">
                       {lens === "plain"
                         ? "KEYS GRANTED VS. SAFE LIMIT"
                         : "PRIVILEGE WATERLINE"}
                     </span>
-                    <span
-                      className="font-ui text-xs font-semibold"
-                      style={{ color: accentColor }}
-                    >
+                    <span className="font-mono text-[11px] font-semibold text-[var(--ink)]">
                       {lockdownSimulated
                         ? lens === "plain"
-                          ? "Inside Safe Limit"
-                          : "Within Least-Privilege Baseline"
-                        : copy?.waterlineLabel || `${result.toxicWarnings.length} Warnings`}
+                          ? `${targetGrantCount} of ${targetGrantCount} Safe Keys Active`
+                          : `${targetGrantCount} of ${targetGrantCount} Scoped Grants Active`
+                        : lens === "plain"
+                          ? `${standingGrantCount} Keys Granted · ${targetGrantCount} Needed`
+                          : `${standingGrantCount} Active Scopes · ${targetGrantCount} Required`}
                     </span>
                   </div>
-                  <div className="relative h-3 overflow-hidden rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)]">
+                  <div className="relative h-2.5 overflow-hidden rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)]">
                     <div
-                      className="iso-transition h-full rounded-full transition-all duration-300"
+                      className="iso-transition h-full rounded-full transition-all duration-[620ms]"
                       style={{
                         width: `${Math.min(
                           100,
                           Math.round(
-                            ((lockdownSimulated
-                              ? copy?.waterlineSafe ?? 1
-                              : copy?.waterlineUsed ?? 6) /
-                              9) *
+                            (effectiveGrantCount / Math.max(standingGrantCount, 1)) *
                               100
                           )
                         )}%`,
@@ -2627,8 +2963,11 @@ ${result.remediation.snippet}
                       className="absolute top-0 bottom-0 w-0.5"
                       style={{
                         left: `${Math.min(
-                          100,
-                          Math.round(((copy?.waterlineSafe ?? 2) / 9) * 100)
+                          96,
+                          Math.round(
+                            (targetGrantCount / Math.max(standingGrantCount, 1)) *
+                              100
+                          )
                         )}%`,
                         backgroundColor: "var(--ink)",
                       }}
@@ -2640,21 +2979,15 @@ ${result.remediation.snippet}
                 <div className="space-y-4">
                   {trustZones.map((zone, zIdx) => {
                     const zRisk = zone.risky && !lockdownSimulated;
-                    const zStyle: React.CSSProperties = {
-                      backgroundColor: zRisk
-                        ? "var(--signal-red-bg)"
-                        : "var(--signal-green-bg)",
-                      color: zRisk ? "var(--signal-red)" : "var(--signal-green)",
-                    };
                     const activeTileInZone = zone.tiles.find(
                       (t) => t.id === selectedTileKey
                     );
 
                     return (
                       <div key={zIdx} className="nordic-subcard space-y-3 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="arch-eyebrow !text-[10px]">
                               {lens === "plain" ? zone.ringPlain : zone.ringEngineer}
                             </div>
                             <div className="font-heading text-base font-bold">
@@ -2662,11 +2995,29 @@ ${result.remediation.snippet}
                             </div>
                           </div>
                           <span
-                            className="rounded-full px-2.5 py-0.5 font-ui text-[11px] font-semibold"
-                            style={zStyle}
+                            key={
+                              zRisk
+                                ? `zone-fail-${zIdx}`
+                                : `zone-safe-${zIdx}-${lockdownTransitionEpoch}`
+                            }
+                            className={`shrink-0 px-2.5 py-0.5 text-[10px] uppercase ${
+                              zRisk
+                                ? "status-pill-fail"
+                                : "status-pill-safe status-pill-shimmer"
+                            }`}
                           >
+                            <span
+                              aria-hidden="true"
+                              className={
+                                zRisk
+                                  ? "status-pill-dot-fail"
+                                  : "status-pill-dot-safe"
+                              }
+                            />
                             {lockdownSimulated
-                              ? "Scoped"
+                              ? lens === "plain"
+                                ? "SAFE · Locked"
+                                : "SAFE · Hardened"
                               : lens === "plain"
                                 ? zone.statusPlain
                                 : zone.statusEngineer}
@@ -2676,49 +3027,75 @@ ${result.remediation.snippet}
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                           {zone.tiles.map((tile) => {
                             const isSelected = selectedTileKey === tile.id;
+                            const isRevokedInLockdown = lockdownSimulated && tile.risky;
                             const tRisk = tile.risky && !lockdownSimulated;
-                            const tPower = lockdownSimulated ? 1 : tile.power;
+                            const tPower = isRevokedInLockdown
+                              ? 0
+                              : lockdownSimulated
+                                ? 1
+                                : tile.power;
                             return (
                               <button
                                 key={tile.id}
                                 type="button"
                                 onClick={() => setSelectedTileKey(tile.id)}
                                 aria-pressed={isSelected}
-                                className="flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                                className="mechanical-spring flex cursor-pointer flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all duration-[200ms] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                                 style={
                                   isSelected
                                     ? {
-                                        backgroundColor: "var(--ink)",
-                                        color: "var(--surface)",
-                                        borderColor: "var(--ink)",
-                                        boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+                                        backgroundColor: "var(--tile-selected-bg)",
+                                        color: "var(--ink)",
+                                        borderColor: "var(--tile-selected-border)",
+                                        boxShadow: "var(--tile-selected-shadow)",
                                       }
                                     : {
                                         backgroundColor: "var(--surface)",
                                         color: "var(--ink)",
                                         borderColor: "var(--hairline)",
+                                        opacity: isRevokedInLockdown ? 0.68 : 1,
                                       }
                                 }
                               >
                                 <div className="flex w-full items-center justify-between gap-2">
-                                  <span
-                                    className="font-mono text-[10px] font-semibold"
-                                    style={{
-                                      color: isSelected
-                                        ? "inherit"
+                                  {isRevokedInLockdown ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--surface-birch)] px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase text-[var(--ink-secondary)]">
+                                      <span
+                                        aria-hidden="true"
+                                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ink-tertiary)]"
+                                      />
+                                      {lens === "plain" ? "REMOVED" : "REVOKED"}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      key={
+                                        tRisk
+                                          ? `tile-fail-${tile.id}`
+                                          : `tile-safe-${tile.id}-${lockdownTransitionEpoch}`
+                                      }
+                                      className={`px-2 py-0.5 text-[9.5px] uppercase ${
+                                        tRisk
+                                          ? "status-pill-fail"
+                                          : "status-pill-safe status-pill-shimmer"
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={
+                                          tRisk
+                                            ? "status-pill-dot-fail"
+                                            : "status-pill-dot-safe"
+                                        }
+                                      />
+                                      {lens === "plain"
+                                        ? tRisk
+                                          ? "FAIL"
+                                          : "SAFE"
                                         : tRisk
-                                          ? "var(--signal-red-text)"
-                                          : "var(--signal-green)",
-                                    }}
-                                  >
-                                    {lens === "plain"
-                                      ? tRisk
-                                        ? "RISKY"
-                                        : "SAFE"
-                                      : tRisk
-                                        ? "HIGH RISK"
-                                        : "SCOPED"}
-                                  </span>
+                                          ? "FAIL"
+                                          : "SAFE"}
+                                    </span>
+                                  )}
                                   <div className="flex items-center gap-1">
                                     {[1, 2, 3, 4].map((d) => (
                                       <span
@@ -2727,29 +3104,33 @@ ${result.remediation.snippet}
                                         style={{
                                           backgroundColor:
                                             d <= tPower
-                                              ? isSelected
-                                                ? "var(--surface)"
-                                                : tRisk
-                                                  ? "var(--signal-red)"
-                                                  : "var(--signal-green)"
-                                              : isSelected
-                                                ? "color-mix(in srgb, var(--surface) 32%, transparent)"
-                                                : "var(--hairline-strong)",
+                                              ? tRisk
+                                                ? "var(--signal-red)"
+                                                : "var(--signal-green)"
+                                              : "var(--hairline-strong)",
                                         }}
                                       />
                                     ))}
                                   </div>
                                 </div>
                                 <div>
-                                  <div className="font-heading text-sm font-bold leading-snug">
+                                  <div
+                                    className={`font-heading text-sm font-bold leading-snug ${
+                                      isRevokedInLockdown ? "line-through opacity-75" : ""
+                                    }`}
+                                  >
                                     {lens === "plain"
                                       ? tile.labelPlain
                                       : tile.labelEngineer}
                                   </div>
-                                  <div className="mt-0.5 font-ui text-xs opacity-75">
-                                    {lens === "plain"
-                                      ? tile.subPlain
-                                      : tile.subEngineer}
+                                  <div className="mt-0.5 font-ui text-xs text-[var(--ink-secondary)]">
+                                    {isRevokedInLockdown
+                                      ? lens === "plain"
+                                        ? "Removed in lockdown preview"
+                                        : "Revoked in target policy"
+                                      : lens === "plain"
+                                        ? tile.subPlain
+                                        : tile.subEngineer}
                                   </div>
                                 </div>
                               </button>
@@ -2764,28 +3145,39 @@ ${result.remediation.snippet}
                               aria-hidden="true"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="font-mono text-[10px] font-bold uppercase text-[var(--ink-secondary)]">
-                                {lens === "plain" ? "WHY IT MATTERS" : "CONTROL NOTE"} ·{" "}
+                              <div className="arch-eyebrow !text-[10px]">
+                                {lockdownSimulated && activeTileInZone.risky
+                                  ? lens === "plain"
+                                    ? "LOCKDOWN ACTION"
+                                    : "TARGET REMEDIATION"
+                                  : lens === "plain"
+                                    ? "WHY IT MATTERS"
+                                    : "CONTROL NOTE"}{" "}
+                                ·{" "}
                                 {lens === "plain"
                                   ? activeTileInZone.labelPlain
                                   : activeTileInZone.labelEngineer}
                               </div>
-                              <p className="mt-1 text-xs leading-relaxed sm:text-sm">
-                                {lens === "plain"
-                                  ? activeTileInZone.notePlain
-                                  : activeTileInZone.noteEngineer}
+                              <p className="mt-1 text-xs leading-relaxed text-[var(--ink)] sm:text-sm">
+                                {lockdownSimulated && activeTileInZone.risky
+                                  ? lens === "plain"
+                                    ? "Removed in this lockdown preview. Replaced by short-lived 1-hour badges, scoped read-only access, and human approval."
+                                    : "Revoked in target least-privilege policy. Standing high-risk grant is replaced by ephemeral OIDC credentials (<= 60m TTL), scoped read-only bindings, and HITL gates."
+                                  : lens === "plain"
+                                    ? activeTileInZone.notePlain
+                                    : activeTileInZone.noteEngineer}
                               </p>
                               {lens === "engineer" &&
                                 (activeTileInZone.owaspTag ||
                                   activeTileInZone.mitreTag) && (
                                   <div className="mt-2 flex flex-wrap gap-1.5">
                                     {activeTileInZone.owaspTag && (
-                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                      <span className="rounded-[4px] border border-[var(--hairline)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
                                         OWASP {activeTileInZone.owaspTag}
                                       </span>
                                     )}
                                     {activeTileInZone.mitreTag && (
-                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                      <span className="rounded-[4px] border border-[var(--hairline)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
                                         MITRE {activeTileInZone.mitreTag}
                                       </span>
                                     )}
@@ -2838,26 +3230,34 @@ ${result.remediation.snippet}
                     </button>
                   </div>
                 </div>
-                <textarea
-                  ref={jsonEditorRef}
-                  id="manifest-editor"
-                  value={manifestText}
-                  onChange={(e) => {
-                    setManifestText(e.target.value);
-                    if (apiError) setApiError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                      e.preventDefault();
-                      runAudit();
-                    }
-                  }}
-                  spellCheck={false}
-                  rows={18}
-                  aria-describedby="manifest-status"
-                  aria-invalid={!jsonCheck.valid}
-                  className="nordic-subcard w-full resize-y p-4 font-mono text-xs leading-relaxed text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-                />
+                <div className="cad-input-frame">
+                  <span aria-hidden="true" className="cad-reg-tick cad-reg-tl" />
+                  <span aria-hidden="true" className="cad-reg-tick cad-reg-tr" />
+                  <span aria-hidden="true" className="cad-reg-tick cad-reg-bl" />
+                  <span aria-hidden="true" className="cad-reg-tick cad-reg-br" />
+                  <div className="cad-input-well">
+                    <textarea
+                      ref={jsonEditorRef}
+                      id="manifest-editor"
+                      value={manifestText}
+                      onChange={(e) => {
+                        setManifestText(e.target.value);
+                        if (apiError) setApiError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          runAudit();
+                        }
+                      }}
+                      spellCheck={false}
+                      rows={18}
+                      aria-describedby="manifest-status"
+                      aria-invalid={!jsonCheck.valid}
+                      className="cad-textarea-flat resize-y p-4 font-mono text-xs leading-relaxed"
+                    />
+                  </div>
+                </div>
                 <div
                   id="manifest-status"
                   className="flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -2926,10 +3326,10 @@ ${result.remediation.snippet}
             )}
           </aside>
 
-          {/* RIGHT 7 COLS: STEPS 4, 5, 6 */}
-          <div className="space-y-8 lg:col-span-7">
+          {/* RIGHT 7 COLS: STEPS 4, 5, 6 (min-w-0 prevents wide <pre> blocks from overflowing grid) */}
+          <div className="min-w-0 space-y-7 lg:col-span-7">
             {/* STEP 4: FIG 4 · POSTURE TELEMETRY — Interactive 3D Architectural Containment Core */}
-            <section className="nordic-card p-7 sm:p-8">
+            <section className="nordic-card p-6 sm:p-8">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hairline)] pb-5">
                 <div className="flex items-center gap-2.5">
                   <span className="step-pin">4</span>
@@ -2941,7 +3341,7 @@ ${result.remediation.snippet}
                     className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
                   />
                   <div>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="arch-eyebrow block">
                       FIG 4 · CONTAINMENT CORE 3D
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
@@ -2951,7 +3351,7 @@ ${result.remediation.snippet}
                     </h2>
                   </div>
                 </div>
-                <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
+                <span className="arch-eyebrow">
                   {lens === "plain"
                     ? "TALLER PILLAR = SAFER"
                     : "HEIGHT = CONTROL MATURITY"}
@@ -2961,6 +3361,7 @@ ${result.remediation.snippet}
               <div className="space-y-5">
                 <SafetyDimensions3D
                   dimensions={safetyDimensions}
+                  transitionEpoch={lockdownTransitionEpoch}
                   lockdownSimulated={lockdownSimulated}
                   isDark={isDark}
                 />
@@ -2969,30 +3370,31 @@ ${result.remediation.snippet}
                   {pillarRows.map((p) => {
                     const risky = p.score >= 40 && !lockdownSimulated;
                     const barCol = risky ? "var(--signal-red)" : "var(--signal-green)";
-                    const textCol = risky ? "var(--signal-red-text)" : "var(--signal-green)";
                     return (
                       <div key={p.name} className="nordic-subcard space-y-2 p-3.5">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="font-heading text-sm font-bold">
                             {p.name}
                           </span>
-                          <span
-                            className="font-mono text-xs font-bold tabular-nums"
-                            style={{ color: textCol }}
-                          >
+                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: barCol }}
+                            />
                             {p.score}/100 risk
                           </span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-birch)]">
                           <div
-                            className="iso-transition h-full rounded-full transition-all duration-300"
+                            className="iso-transition h-full rounded-full transition-all duration-[620ms]"
                             style={{
                               width: `${p.score}%`,
                               backgroundColor: barCol,
                             }}
                           />
                         </div>
-                        <p className="text-xs text-[var(--ink-secondary)]">
+                        <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                           {p.desc}
                         </p>
                       </div>
@@ -3015,27 +3417,34 @@ ${result.remediation.snippet}
                         ? "All flagged risks are closed in this lockdown preview."
                         : "All OWASP LLM Top 10 & MITRE ATLAS findings mitigated in target state."}
                     </span>
-                    <span className="font-mono text-[10.5px] font-bold uppercase">
-                      0 ACTIVE GAPS
+                    <span
+                      key={`zero-gaps-${lockdownTransitionEpoch}`}
+                      className="status-pill-safe status-pill-shimmer px-2.5 py-0.5 text-[10px] uppercase"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="status-pill-dot-safe"
+                      />
+                      SAFE · 0 ACTIVE GAPS
                     </span>
                   </div>
                 ) : (
                   result.toxicWarnings.length > 0 && (
                     <div className="space-y-3 border-t border-[var(--hairline)] pt-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ink-secondary)]">
+                        <span className="arch-eyebrow">
                           {lens === "plain"
                             ? "What Needs Fixing"
                             : "GRC Traceability · OWASP LLM Top 10 & MITRE ATLAS"}
                         </span>
-                        <span className="font-mono text-[10px] font-semibold text-[var(--ink-secondary)]">
-                          {result.toxicWarnings.length} finding
-                          {result.toxicWarnings.length === 1 ? "" : "s"}
+                        <span className="font-mono text-[10.5px] font-semibold text-[var(--ink-secondary)]">
+                          {result.toxicWarnings.length}{" "}
+                          {result.toxicWarnings.length === 1 ? "finding" : "findings"}
                         </span>
                       </div>
 
                       <div className="space-y-2.5">
-                        {result.toxicWarnings.map((w) => {
+                        {result.toxicWarnings.map((w, findingIdx) => {
                           const isCritW = w.severity === "Critical";
                           const isLowW = w.severity === "Low";
                           const toneFg = isLowW
@@ -3043,6 +3452,11 @@ ${result.remediation.snippet}
                             : isCritW
                               ? "var(--signal-red-text)"
                               : "var(--signal-amber-text)";
+                          const toneDot = isLowW
+                            ? "var(--signal-green)"
+                            : isCritW
+                              ? "var(--signal-red)"
+                              : "var(--signal-amber)";
                           const toneBg = isLowW
                             ? "var(--signal-green-bg)"
                             : isCritW
@@ -3054,9 +3468,49 @@ ${result.remediation.snippet}
                               ? "var(--signal-red-border)"
                               : "var(--signal-amber-border)";
                           const plainCopy = plainFindingCopy(w);
+                          const linkedNodes = mapFindingToTopologyNodes(
+                            w,
+                            activeScenario?.id ?? null,
+                            findingIdx
+                          );
+                          const linkedLabels = linkedNodes
+                            .map((nIdx) => blastTargets[nIdx]?.short)
+                            .filter(Boolean)
+                            .join(" · ");
+                          const isFocusedFinding = activeFindingId === w.id;
 
                           return (
-                            <div key={w.id} className="nordic-subcard p-3.5">
+                            <div
+                              key={w.id}
+                              tabIndex={0}
+                              role="group"
+                              aria-label={`${lens === "plain" ? plainCopy.headline : w.title}. Highlights ${linkedLabels} in Figure 1 3D topology.`}
+                              data-highlighted={isFocusedFinding ? "true" : "false"}
+                              onMouseEnter={() => setActiveFindingId(w.id)}
+                              onMouseLeave={() =>
+                                setActiveFindingId((cur) =>
+                                  cur === w.id ? null : cur
+                                )
+                              }
+                              onFocus={() => setActiveFindingId(w.id)}
+                              onBlur={() =>
+                                setActiveFindingId((cur) =>
+                                  cur === w.id ? null : cur
+                                )
+                              }
+                              className={`nordic-subcard finding-row-interactive cursor-pointer p-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                                flashedCard?.key === `finding-${w.id}`
+                                  ? flashedCard.tone === "fail"
+                                    ? "card-accent-flash-fail"
+                                    : "card-accent-flash-safe"
+                                  : ""
+                              }`}
+                              style={
+                                {
+                                  "--finding-accent": toneDot,
+                                } as React.CSSProperties
+                              }
+                            >
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div className="font-heading text-sm font-bold text-[var(--ink)]">
                                   {lens === "engineer" && (
@@ -3066,16 +3520,66 @@ ${result.remediation.snippet}
                                   )}
                                   {lens === "plain" ? plainCopy.headline : w.title}
                                 </div>
-                                <span
-                                  className="shrink-0 rounded-[4px] border px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase"
-                                  style={{
-                                    color: toneFg,
-                                    backgroundColor: toneBg,
-                                    borderColor: toneBorder,
-                                  }}
-                                >
-                                  {w.severity}
-                                </span>
+                                {isCritW ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleFailPillAction(
+                                        `finding-${w.id}`,
+                                        lens === "plain" ? plainCopy.headline : w.id,
+                                        true
+                                      );
+                                    }}
+                                    title="Jump to remediation step"
+                                    className="status-pill-fail status-pill-interactive shrink-0 px-2.5 py-0.5 text-[10px] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="status-pill-dot-fail"
+                                    />
+                                    FAIL · {w.severity}
+                                  </button>
+                                ) : isLowW ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSafePillAction(
+                                        `finding-${w.id}`,
+                                        lens === "plain" ? plainCopy.headline : w.id
+                                      );
+                                    }}
+                                    className="status-pill-safe status-pill-interactive shrink-0 px-2.5 py-0.5 text-[10px] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className="status-pill-dot-safe"
+                                    />
+                                    SAFE · {w.severity}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleFailPillAction(
+                                        `finding-${w.id}`,
+                                        lens === "plain" ? plainCopy.headline : w.id,
+                                        true
+                                      );
+                                    }}
+                                    title="Jump to remediation step"
+                                    className="shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase transition-transform duration-200 hover:scale-[1.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                                    style={{
+                                      color: toneFg,
+                                      backgroundColor: toneBg,
+                                      borderColor: toneBorder,
+                                    }}
+                                  >
+                                    {w.severity}
+                                  </button>
+                                )}
                               </div>
 
                               <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
@@ -3084,31 +3588,59 @@ ${result.remediation.snippet}
                                   : w.attackScenario}
                               </p>
 
-                              {/* Lens-aware framework / business risk tags */}
-                              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                {lens === "plain" ? (
+                              {/* Lens-aware framework / business risk tags + FIG 1 telemetry link */}
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {lens === "plain" ? (
+                                    <span
+                                      className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-medium"
+                                      style={{
+                                        color: "var(--ink)",
+                                        backgroundColor: "var(--surface)",
+                                        borderColor: "var(--hairline-strong)",
+                                      }}
+                                    >
+                                      {w.businessRiskCategory}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                        OWASP {w.owaspTag}
+                                      </span>
+                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                        MITRE {w.mitreAtlasTag}
+                                      </span>
+                                      <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                                        NIST {w.nistTag}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                {linkedLabels && (
                                   <span
-                                    className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-medium"
-                                    style={{
-                                      color: "var(--ink)",
-                                      backgroundColor: "var(--surface)",
-                                      borderColor: "var(--hairline-strong)",
-                                    }}
+                                    className="mechanical-spring inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors duration-[220ms]"
+                                    style={
+                                      isFocusedFinding
+                                        ? {
+                                            backgroundColor: "var(--ink)",
+                                            color: "var(--surface)",
+                                            borderColor: "var(--ink)",
+                                          }
+                                        : {
+                                            backgroundColor: "var(--surface-birch)",
+                                            color: "var(--ink-secondary)",
+                                            borderColor: "var(--hairline)",
+                                          }
+                                    }
                                   >
-                                    {w.businessRiskCategory}
+                                    <span
+                                      aria-hidden="true"
+                                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                      style={{ backgroundColor: toneDot }}
+                                    />
+                                    <span>FIG 1 · {linkedLabels}</span>
                                   </span>
-                                ) : (
-                                  <>
-                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
-                                      OWASP {w.owaspTag}
-                                    </span>
-                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
-                                      MITRE {w.mitreAtlasTag}
-                                    </span>
-                                    <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
-                                      NIST {w.nistTag}
-                                    </span>
-                                  </>
                                 )}
                               </div>
                             </div>
@@ -3125,9 +3657,9 @@ ${result.remediation.snippet}
             <section
               ref={fixSectionRef}
               id="remediation-section"
-              className={`nordic-card space-y-6 p-7 sm:p-8 ${
+              className={`nordic-card min-w-0 space-y-6 p-6 sm:p-8 ${
                 lockdownSimulated ? "lockdown-card-active" : ""
-              }`}
+              } ${remediationHighlighted ? "remediation-flash-target" : ""}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-5">
                 <div className="flex items-center gap-2.5">
@@ -3140,7 +3672,7 @@ ${result.remediation.snippet}
                     className="hardware-icon-float h-10 w-10 shrink-0 object-contain select-none"
                   />
                   <div>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="arch-eyebrow block">
                       FIG 5 · LOCKDOWN SIMULATOR
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
@@ -3155,6 +3687,8 @@ ${result.remediation.snippet}
                   <button
                     type="button"
                     onClick={() => {
+                      setLockdownTransitionEpoch((n) => n + 1);
+                      setActiveFindingId(null);
                       setLockdownSimulated((prev) => {
                         const next = !prev;
                         showToast(
@@ -3170,14 +3704,14 @@ ${result.remediation.snippet}
                       });
                     }}
                     aria-pressed={lockdownSimulated}
-                    className="min-h-[40px] cursor-pointer rounded-full px-4 py-2 font-ui text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
+                    className="mechanical-spring min-h-[40px] cursor-pointer rounded-full px-4 py-2 font-ui text-xs font-semibold shadow-xs transition-all duration-[220ms] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] motion-safe:active:scale-[0.98] md:min-h-0"
                     style={{
                       backgroundColor: lockdownSimulated
                         ? "var(--ink)"
-                        : "var(--signal-green)",
+                        : "var(--signal-green-btn, #1e6b40)",
                       color: lockdownSimulated
                         ? "var(--surface)"
-                        : "var(--signal-green-ink)",
+                        : "var(--signal-green-btn-ink, #ffffff)",
                     }}
                   >
                     {lockdownSimulated
@@ -3190,7 +3724,7 @@ ${result.remediation.snippet}
                   </button>
                   <CopyButton
                     text={activePolicyCode}
-                    label="Copy Remediated Policy"
+                    label={lens === "plain" ? "Copy Safe Setup" : "Copy Remediated Policy"}
                     copiedLabel="Policy Copied"
                     ariaLabel="Copy Remediated Policy"
                     variant="secondary"
@@ -3206,124 +3740,142 @@ ${result.remediation.snippet}
                     }}
                   >
                     <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Download Audit Report (.md)</span>
+                    <span>Download Report (.md)</span>
                   </button>
                 </div>
               </div>
 
-              {/* 30-Day Runtime Behavioral Drift & Unused Entitlement Telemetry */}
-              {(() => {
-                const usedCount =
-                  activeScenario?.id === "entra-mail-webhook-sp"
-                    ? 2
-                    : activeScenario?.id === "mcp-ops-copilot-manifest"
-                      ? 1
-                      : activeScenario?.id === "rag-readonly-sa"
-                        ? 2
-                        : Math.max(1, keptPills.length);
-                const grantedCount =
-                  activeScenario?.id === "entra-mail-webhook-sp"
-                    ? 14
-                    : activeScenario?.id === "mcp-ops-copilot-manifest"
-                      ? 9
-                      : activeScenario?.id === "rag-readonly-sa"
-                        ? 2
-                        : Math.max(usedCount, removedPills.length + keptPills.length);
-                const effectiveGranted = lockdownSimulated ? usedCount : grantedCount;
-                const bloatPct = Math.round(
-                  ((effectiveGranted - usedCount) / Math.max(1, effectiveGranted)) * 100
-                );
-                const usedPct = Math.round(
-                  (usedCount / Math.max(1, effectiveGranted)) * 100
-                );
-                return (
-                  <div className="nordic-subcard p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ink-secondary)]">
-                        {lens === "plain"
-                          ? "Keys Actually Used · Last 30 Days"
-                          : "30d Runtime Usage vs. Standing Grants"}
-                      </span>
-                      <span
-                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-bold"
-                        style={{
-                          color:
-                            bloatPct > 0
-                              ? "var(--signal-red-text)"
-                              : "var(--signal-green)",
-                          backgroundColor:
-                            bloatPct > 0
-                              ? "var(--signal-red-bg)"
-                              : "var(--signal-green-bg)",
-                          borderColor:
-                            bloatPct > 0
-                              ? "var(--signal-red-border)"
-                              : "var(--signal-green-border)",
-                        }}
-                      >
-                        {lens === "plain"
-                          ? `${bloatPct}% unused keys`
-                          : `${bloatPct}% entitlement bloat`}
-                      </span>
-                    </div>
-                    <div className="mt-2 font-heading text-sm font-bold text-[var(--ink)]">
-                      {lens === "plain"
-                        ? `${usedCount} of ${effectiveGranted} keys actually used this month`
-                        : `${usedCount} of ${effectiveGranted} granted scopes actively invoked in 30d`}
-                    </div>
-                    <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-birch)]">
-                      <div
-                        className="iso-transition h-full transition-all duration-500"
-                        style={{
-                          width: `${usedPct}%`,
-                          backgroundColor: "var(--signal-green)",
-                        }}
-                      />
-                      <div
-                        className="iso-transition h-full transition-all duration-500"
-                        style={{
-                          width: `${100 - usedPct}%`,
-                          backgroundColor: "var(--signal-red)",
-                        }}
-                      />
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--ink-secondary)]">
-                      <span>
-                        ■ {lens === "plain" ? "Used" : "Observed"} ({usedCount})
-                      </span>
-                      <span>
-                        ■{" "}
-                        {lens === "plain"
-                          ? "Unused extras"
-                          : "Unused standing grants"}{" "}
-                        ({effectiveGranted - usedCount})
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Key-Shaving Hardware Visual */}
-              <div className="floating-plinth flex flex-wrap items-center gap-4 bg-[var(--surface-birch)] p-5">
-                <KeyShavingGraphic effectiveSafe={effectiveSafe} />
-                <div className="min-w-[200px] flex-1">
-                  <div
-                    className="font-mono text-[10px] font-bold uppercase"
+              {/* 30-Day Runtime Behavioral Drift & Unused Entitlement Telemetry (synchronized counts) */}
+              <div className="nordic-subcard p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="arch-eyebrow !text-[10px]">
+                    {lens === "plain"
+                      ? "Keys Actually Used · Last 30 Days"
+                      : "30d Runtime Usage vs. Standing Grants"}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-semibold"
                     style={{
-                      color: effectiveSafe
-                        ? "var(--signal-green)"
-                        : "var(--signal-red)",
+                      color: "var(--ink)",
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--hairline)",
                     }}
                   >
-                    {effectiveSafe
-                      ? lens === "plain"
-                        ? "SAFE KEYS ACTIVE"
-                        : "LEAST-PRIVILEGE PROFILE ACTIVE"
-                      : lens === "plain"
-                        ? "TRIM EXTRA MASTER KEYS"
-                        : "ENTITLEMENT DOWNSCOPE & EGRESS LOCK"}
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{
+                        backgroundColor:
+                          unusedGrantPct > 0
+                            ? "var(--signal-red)"
+                            : "var(--signal-green)",
+                      }}
+                    />
+                    {lens === "plain"
+                      ? `${unusedGrantPct}% unused keys`
+                      : `${unusedGrantPct}% entitlement bloat`}
+                  </span>
+                </div>
+                <div className="mt-2 font-heading text-sm font-bold text-[var(--ink)]">
+                  {lens === "plain"
+                    ? `${targetGrantCount} of ${effectiveGrantCount} keys actually used this month`
+                    : `${targetGrantCount} of ${effectiveGrantCount} granted scopes actively invoked in 30d`}
+                </div>
+                <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-birch)]">
+                  <div
+                    className="iso-transition h-full transition-all duration-[620ms]"
+                    style={{
+                      width: `${usedGrantPct}%`,
+                      backgroundColor: "var(--signal-green)",
+                    }}
+                  />
+                  <div
+                    className="iso-transition h-full transition-all duration-[620ms]"
+                    style={{
+                      width: `${unusedGrantPct}%`,
+                      backgroundColor: "var(--signal-red)",
+                    }}
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-[10px] text-[var(--ink-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-[1px]"
+                      style={{ backgroundColor: "var(--signal-green)" }}
+                    />
+                    {lens === "plain" ? "Used" : "Observed"} ({targetGrantCount})
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-[1px]"
+                      style={{ backgroundColor: "var(--signal-red)" }}
+                    />
+                    {lens === "plain"
+                      ? "Unused extras"
+                      : "Unused standing grants"}{" "}
+                    ({unusedGrantCount})
+                  </span>
+                </div>
+              </div>
+
+              {/* Key-Shaving Hardware Medallion Visual */}
+              <div
+                className={`floating-plinth relative isolate flex flex-wrap items-center gap-4 overflow-hidden bg-[var(--surface-birch)] p-5 ${
+                  flashedCard?.key === "key-medallion-banner"
+                    ? flashedCard.tone === "fail"
+                      ? "card-accent-flash-fail"
+                      : "card-accent-flash-safe"
+                    : ""
+                }`}
+              >
+                <KeyShavingGraphic
+                  effectiveSafe={effectiveSafe}
+                  transitionEpoch={lockdownTransitionEpoch}
+                />
+                <div className="min-w-[200px] flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      key={
+                        effectiveSafe
+                          ? `medallion-pill-safe-${lockdownTransitionEpoch}`
+                          : "medallion-pill-fail"
+                      }
+                      className={`px-2.5 py-0.5 text-[10px] uppercase ${
+                        effectiveSafe
+                          ? "status-pill-safe status-pill-shimmer"
+                          : "status-pill-fail"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={
+                          effectiveSafe
+                            ? "status-pill-dot-safe"
+                            : "status-pill-dot-fail"
+                        }
+                      />
+                      {effectiveSafe ? "SAFE" : "FAIL"}
+                    </span>
+                    <span
+                      className="font-mono text-[10.5px] font-bold uppercase tracking-[0.06em]"
+                      style={{
+                        color: effectiveSafe
+                          ? "var(--signal-green)"
+                          : "var(--signal-red-text)",
+                      }}
+                    >
+                      {effectiveSafe
+                        ? lens === "plain"
+                          ? "SAFE KEYS ACTIVE"
+                          : "LEAST-PRIVILEGE PROFILE ACTIVE"
+                        : lens === "plain"
+                          ? "TRIM EXTRA MASTER KEYS"
+                          : "ENTITLEMENT DOWNSCOPE & EGRESS LOCK"}
+                    </span>
                   </div>
-                  <div className="mt-0.5 font-heading text-base font-bold sm:text-lg">
+                  <div className="font-heading text-base font-bold sm:text-lg">
                     {effectiveSafe
                       ? lens === "plain"
                         ? "Extra master keys are cut away; only the safe lock remains."
@@ -3335,105 +3887,205 @@ ${result.remediation.snippet}
                 </div>
               </div>
 
-              {/* Proportional Before / After Bars */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="nordic-subcard space-y-2 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-heading text-sm font-bold">
-                      {lens === "plain" ? "Before Fix" : "Current Standing Grants"}
-                    </span>
-                    <span
-                      className="font-mono text-xs font-bold"
-                      style={{ color: "var(--signal-red)" }}
-                    >
-                      {removedPills.length + keptPills.length}{" "}
-                      {lens === "plain" ? "Keys" : "Scopes"}
-                    </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-[var(--surface-birch)]">
-                    <div
-                      className="iso-transition h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: effectiveSafe ? "22%" : "90%",
-                        backgroundColor: "var(--signal-red)",
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="nordic-subcard space-y-2 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-heading text-sm font-bold">
-                      {lens === "plain" ? "After Fix" : "Remediated Target"}
-                    </span>
-                    <span
-                      className="font-mono text-xs font-bold"
-                      style={{ color: "var(--signal-green)" }}
-                    >
-                      {keptPills.length}{" "}
-                      {lens === "plain"
-                        ? `Safe Key${keptPills.length === 1 ? "" : "s"}`
-                        : `Scoped Grant${keptPills.length === 1 ? "" : "s"}`}
-                    </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-[var(--surface-birch)]">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: "22%",
-                        backgroundColor: "var(--signal-green)",
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
+              {/* Proportional Before / After Bars (animated recessed wells + hover reduction delta) */}
+              {(() => {
+                const targetRatioPct = Math.max(
+                  18,
+                  Math.round(
+                    (targetGrantCount / Math.max(1, standingGrantCount)) * 100
+                  )
+                );
+                const reductionPct = Math.max(
+                  0,
+                  Math.round(
+                    ((standingGrantCount - targetGrantCount) /
+                      Math.max(1, standingGrantCount)) *
+                      100
+                  )
+                );
+                const standingBarWidth = isCritical
+                  ? lockdownSimulated
+                    ? `${targetRatioPct}%`
+                    : "100%"
+                  : `${targetRatioPct}%`;
+                const targetBarWidth = `${targetRatioPct}%`;
+                const deltaText =
+                  reductionPct > 0
+                    ? lens === "plain"
+                      ? `-${reductionPct}% Risk Surface`
+                      : `-${reductionPct}% Attack Surface`
+                    : lens === "plain"
+                      ? "0% Extra Keys"
+                      : "0% Excess · Optimal";
 
-              {/* Removed vs Retained Chips */}
+                return (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div
+                      tabIndex={0}
+                      role="group"
+                      aria-label={`${lens === "plain" ? "Before Fix" : "Current Standing Grants"}: ${standingGrantCount} ${lens === "plain" ? "Keys" : "Scopes"}. ${deltaText}.`}
+                      className="nordic-subcard grant-progress-card space-y-2.5 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-heading text-sm font-bold">
+                          {lens === "plain"
+                            ? "Before Fix"
+                            : "Current Standing Grants"}
+                        </span>
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
+                          {standingGrantCount}{" "}
+                          {lens === "plain" ? "Keys" : "Scopes"}
+                        </span>
+                      </div>
+
+                      <div className="grant-progress-track">
+                        <div
+                          className={`grant-progress-fill ${
+                            isCritical
+                              ? "grant-progress-fill-danger"
+                              : "grant-progress-fill-safe"
+                          } ${!lockdownSimulated ? "grant-bar-shimmer" : ""}`}
+                          style={{ width: standingBarWidth }}
+                        />
+                      </div>
+
+                      <div className="flex min-h-[22px] items-center justify-between gap-2 pt-0.5">
+                        <span className="min-w-0 truncate font-mono text-[10px] text-[var(--ink-secondary)]">
+                          {lockdownSimulated && isCritical
+                            ? lens === "plain"
+                              ? "Trimmed to safe limit"
+                              : "Downscoped preview"
+                            : isCritical
+                              ? lens === "plain"
+                                ? "Standing exposure"
+                                : "Standing exposure"
+                              : lens === "plain"
+                                ? "Already minimal"
+                                : "Baseline active"}
+                        </span>
+                        <span
+                          className="grant-delta-badge inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.02em]"
+                          style={
+                            reductionPct > 0
+                              ? {
+                                  backgroundColor: "rgba(220, 38, 38, 0.14)",
+                                  borderColor: "rgba(220, 38, 38, 0.42)",
+                                  color: "var(--signal-red-text)",
+                                }
+                              : {
+                                  backgroundColor: "var(--signal-green-bg)",
+                                  borderColor: "var(--signal-green-border)",
+                                  color: "var(--signal-green)",
+                                }
+                          }
+                        >
+                          {deltaText}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      tabIndex={0}
+                      role="group"
+                      aria-label={`${lens === "plain" ? "After Fix" : "Remediated Target"}: ${targetGrantCount} ${lens === "plain" ? "Safe Keys" : "Scoped Grants"}. ${deltaText}.`}
+                      className="nordic-subcard grant-progress-card space-y-2.5 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-heading text-sm font-bold">
+                          {lens === "plain" ? "After Fix" : "Remediated Target"}
+                        </span>
+                        <span className="font-mono text-xs font-semibold tabular-nums text-[var(--ink)]">
+                          {targetGrantCount}{" "}
+                          {lens === "plain"
+                            ? `Safe ${targetGrantCount === 1 ? "Key" : "Keys"}`
+                            : `Scoped ${targetGrantCount === 1 ? "Grant" : "Grants"}`}
+                        </span>
+                      </div>
+
+                      <div className="grant-progress-track">
+                        <div
+                          className={`grant-progress-fill grant-progress-fill-safe ${
+                            lockdownSimulated || !isCritical
+                              ? "grant-bar-shimmer"
+                              : ""
+                          }`}
+                          style={{ width: targetBarWidth }}
+                        />
+                      </div>
+
+                      <div className="flex min-h-[22px] items-center justify-between gap-2 pt-0.5">
+                        <span className="min-w-0 truncate font-mono text-[10px] text-[var(--ink-secondary)]">
+                          {lockdownSimulated
+                            ? lens === "plain"
+                              ? "Safe limit active"
+                              : "Target policy active"
+                            : lens === "plain"
+                              ? "Safe footprint"
+                              : "Scoped target"}
+                        </span>
+                        <span
+                          className="grant-delta-badge inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.02em]"
+                          style={{
+                            backgroundColor: "var(--signal-green-bg)",
+                            borderColor: "var(--signal-green-border)",
+                            color: "var(--signal-green)",
+                          }}
+                        >
+                          {deltaText}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Removed vs Retained Chips — Clean Contained Chips with Zero Overlapping Icons */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="nordic-subcard space-y-2.5 p-4">
-                  <div
-                    className="font-mono text-[10px] font-bold uppercase"
-                    style={{ color: "var(--signal-red-text)" }}
-                  >
+                <div className="nordic-subcard relative isolate space-y-2.5 overflow-hidden p-4">
+                  <div className="arch-eyebrow !text-[10px]">
                     {lens === "plain" ? "KEYS REMOVED" : "REVOKED CAPABILITIES"}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {removedPills.map((item) => (
+                  <div className="flex flex-wrap gap-2">
+                    {displayRemovedPills.map((item) => (
                       <span
                         key={item}
-                        className={`rounded-lg px-2.5 py-1 font-ui text-xs font-medium ${
-                          isCritical ? "line-through" : ""
-                        }`}
-                        style={{
-                          backgroundColor: "var(--signal-red-bg)",
-                          color: "var(--signal-red-text)",
-                        }}
+                        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-2.5 py-1.5 font-ui text-xs font-medium text-[var(--ink-secondary)]"
                       >
-                        {item}
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: "var(--signal-red)" }}
+                        />
+                        <span
+                          className={`min-w-0 break-words ${
+                            isCritical ? "line-through" : ""
+                          }`}
+                        >
+                          {item}
+                        </span>
                       </span>
                     ))}
                   </div>
                 </div>
 
-                <div className="nordic-subcard space-y-2.5 p-4">
-                  <div
-                    className="font-mono text-[10px] font-bold uppercase"
-                    style={{ color: "var(--signal-green)" }}
-                  >
+                <div className="nordic-subcard relative isolate space-y-2.5 overflow-hidden p-4">
+                  <div className="arch-eyebrow !text-[10px]">
                     {lens === "plain"
                       ? "SAFE CONTROLS KEPT"
                       : "RETAINED LEAST-PRIVILEGE CONTROLS"}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {keptPills.map((item) => (
+                  <div className="flex flex-wrap gap-2">
+                    {displayKeptPills.map((item) => (
                       <span
                         key={item}
-                        className="rounded-lg px-2.5 py-1 font-ui text-xs font-medium"
-                        style={{
-                          backgroundColor: "var(--signal-green-bg)",
-                          color: "var(--signal-green)",
-                        }}
+                        className="inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-2.5 py-1.5 font-ui text-xs font-medium text-[var(--ink)]"
                       >
-                        ✓ {item}
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: "var(--signal-green)" }}
+                        />
+                        <span className="min-w-0 break-words">{item}</span>
                       </span>
                     ))}
                   </div>
@@ -3449,12 +4101,12 @@ ${result.remediation.snippet}
                       ? "Copy OPA Rego"
                       : "Copy MCP Guardrail";
                 return (
-                  <div className="floating-plinth overflow-hidden bg-[var(--surface-birch)]">
+                  <div className="floating-plinth w-full max-w-full overflow-hidden bg-[var(--surface-birch)]">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] px-4 py-3">
-                      <div className="space-y-1.5">
-                        <div className="font-mono text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ink-birch-secondary)]">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="arch-eyebrow !text-[10px]">
                           {lens === "plain"
-                            ? "Ready-to-Use Safe Policy"
+                            ? "Shareable Safe Setup for IT"
                             : "Multi-Target Policy-as-Code Export"}
                         </div>
                         <div
@@ -3499,7 +4151,7 @@ ${result.remediation.snippet}
                     </div>
                     <pre
                       tabIndex={0}
-                      className="max-h-[270px] overflow-auto rounded-b-[17px] p-4 font-mono text-[11.5px] leading-relaxed text-[#F5F5F7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)]"
+                      className="max-h-[270px] w-full max-w-full overflow-x-auto overflow-y-auto rounded-b-[17px] p-4 font-mono text-[11.5px] leading-relaxed text-[#F5F5F7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ink)]"
                       style={{ backgroundColor: "var(--surface-code)" }}
                     >
                       <code>{activePolicyCode}</code>
@@ -3518,8 +4170,10 @@ ${result.remediation.snippet}
                     aria-controls="remediation-script-drawer"
                     className="min-h-[40px] cursor-pointer rounded-lg px-1 py-1.5 text-left font-ui text-xs font-semibold text-[var(--ink)] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] md:min-h-0"
                   >
-                    {drawerOpen ? "▾" : "▸"} View Automated Remediation Script (
-                    {result.remediation.format})
+                    {drawerOpen ? "▾" : "▸"}{" "}
+                    {lens === "plain"
+                      ? `IT Handoff Script (${result.remediation.format})`
+                      : `View Automated Remediation Script (${result.remediation.format})`}
                   </button>
                   <CopyButton
                     text={result.remediation.snippet}
@@ -3542,7 +4196,7 @@ ${result.remediation.snippet}
                     </div>
                     <pre
                       tabIndex={0}
-                      className="nordic-subcard max-h-[380px] overflow-auto p-4 font-mono text-xs leading-relaxed text-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                      className="nordic-subcard max-h-[380px] w-full max-w-full overflow-x-auto overflow-y-auto p-4 font-mono text-xs leading-relaxed text-[#F5F5F7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                       style={{ backgroundColor: "var(--surface-code)" }}
                     >
                       <code>{result.remediation.snippet}</code>
@@ -3552,13 +4206,19 @@ ${result.remediation.snippet}
               </div>
             </section>
 
-            {/* STEP 6: FIG 6 · COMPLIANCE CHECKLIST */}
-            <section className="nordic-card p-7 sm:p-8">
+            {/* STEP 6: FIG 6 · COMPLIANCE CHECKLIST (40x40 emblem restores exact x-axis alignment with Steps 4 & 5) */}
+            <section className="nordic-card p-6 sm:p-8">
               <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hairline)] pb-5">
                 <div className="flex items-center gap-2.5">
                   <span className="step-pin">6</span>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--surface-birch)]">
+                    <ShieldCheck
+                      className="h-5 w-5 text-[var(--ink)]"
+                      aria-hidden="true"
+                    />
+                  </div>
                   <div>
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+                    <span className="arch-eyebrow block">
                       FIG 6 · COMPLIANCE CHECKLIST
                     </span>
                     <h2 className="font-heading text-xl font-bold sm:text-2xl">
@@ -3568,68 +4228,84 @@ ${result.remediation.snippet}
                     </h2>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-mono text-[11px] text-[var(--ink-secondary)]">
-                    {lens === "plain"
-                      ? "SECURITY STANDARDS"
-                      : "OWASP · MITRE ATLAS · NIST · ISO · SOC 2"}
-                  </span>
-                </div>
+                <span className="arch-eyebrow">
+                  {lens === "plain"
+                    ? "SAFETY STANDARDS"
+                    : "OWASP · ATLAS · NIST · ISO · SOC 2"}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {complianceCards.map((c) => (
-                  <div
-                    key={c.code}
-                    className="nordic-subcard flex flex-col justify-between gap-2.5 p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold">
-                        {c.code}
-                      </span>
-                      <span
-                        className="rounded-[4px] border px-2 py-0.5 font-mono text-[10.5px] font-bold"
-                        style={{
-                          backgroundColor: !c.pass
-                            ? "var(--signal-red-bg)"
-                            : lockdownSimulated
-                              ? "var(--signal-green-bg)"
-                              : "var(--surface-birch)",
-                          borderColor: !c.pass
-                            ? "var(--signal-red-border)"
-                            : lockdownSimulated
-                              ? "var(--signal-green-border)"
-                              : "var(--hairline-strong)",
-                          color: !c.pass
-                            ? "var(--signal-red-text)"
-                            : lockdownSimulated
-                              ? "var(--signal-green)"
-                              : "var(--ink-secondary)",
-                        }}
-                      >
-                        {c.pass ? "PASS" : "FAIL"}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="font-heading text-base font-bold">
-                        {c.title}
+                {complianceCards.map((c) => {
+                  const cardKey = `compliance-${c.code}`;
+                  const isFlashing = flashedCard?.key === cardKey;
+                  return (
+                    <div
+                      key={c.code}
+                      className={`nordic-subcard flex flex-col justify-between gap-2.5 p-4 ${
+                        isFlashing
+                          ? flashedCard.tone === "fail"
+                            ? "card-accent-flash-fail"
+                            : "card-accent-flash-safe"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold">
+                          {c.code}
+                        </span>
+                        {c.pass ? (
+                          <button
+                            key={`compliance-pass-${c.code}-${lockdownTransitionEpoch}`}
+                            type="button"
+                            onClick={() => handleSafePillAction(cardKey, c.code)}
+                            title={`${c.code} passed — click to verify`}
+                            className="status-pill-safe status-pill-interactive status-pill-shimmer px-2.5 py-1 text-[10.5px] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="status-pill-dot-safe"
+                            />
+                            PASS
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleFailPillAction(cardKey, c.code, true)
+                            }
+                            title={`Failed ${c.code} — click to jump to remediation`}
+                            className="status-pill-fail status-pill-interactive px-2.5 py-1 text-[10.5px] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="status-pill-dot-fail"
+                            />
+                            FAIL
+                          </button>
+                        )}
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
-                        {c.desc}
-                      </p>
-                      {lens === "engineer" && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
-                            {c.owaspTag}
-                          </span>
-                          <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
-                            {c.mitreTag}
-                          </span>
+                      <div>
+                        <div className="font-heading text-base font-bold">
+                          {c.title}
                         </div>
-                      )}
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)] sm:text-sm">
+                          {c.desc}
+                        </p>
+                        {lens === "engineer" && (
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                              {c.owaspTag}
+                            </span>
+                            <span className="rounded-[4px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--ink)]">
+                              {c.mitreTag}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           </div>

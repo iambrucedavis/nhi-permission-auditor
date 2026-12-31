@@ -2,10 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import {
+  LOCKDOWN_CHOREOGRAPHY_MS,
+  easeMechanicalSpring,
+  resolveChoreographyStartTime,
+} from "@/lib/motion";
 
 interface ContainmentChamber3DProps {
   isExposed: boolean; // true = open red/amber vault; false = interlocked green vault
   lens: "plain" | "engineer";
+  /** Shared monotonic transition epoch synchronizing lockdown choreography across FIG 1/2/3 */
+  transitionEpoch?: number;
   isDark: boolean;
 }
 
@@ -35,6 +42,12 @@ interface ChamberHandles {
   beamMats: THREE.LineBasicMaterial[];
   pulseMeshes: THREE.Mesh[];
   pulseMats: THREE.MeshBasicMaterial[];
+  openFactor: number;
+  fromOpen: number;
+  toOpen: number;
+  choreoStart: number;
+  choreoDuration: number;
+  baseSealOpacity: number;
   targetExposed: boolean;
   isDark: boolean;
 }
@@ -78,7 +91,9 @@ const EXT_NODES: [number, number, number][] = [
 function syncChamberVisuals(
   h: ChamberHandles,
   isExposed: boolean,
-  isDark: boolean
+  isDark: boolean,
+  snap = false,
+  transitionEpoch?: number
 ) {
   const redHex = isDark ? 0xff453a : 0xd93829;
   const amberHex = isDark ? 0xff9f0a : 0xc97a16;
@@ -88,11 +103,25 @@ function syncChamberVisuals(
   const edgeHex = isDark ? 0xe5e5ea : 0x18181b;
   const draftHex = isDark ? 0x3a3a44 : 0x9b998f;
 
+  const nextGoal = isExposed ? 1 : 0;
+  if (snap) {
+    h.openFactor = nextGoal;
+    h.fromOpen = nextGoal;
+    h.toOpen = nextGoal;
+    h.choreoStart = performance.now() - LOCKDOWN_CHOREOGRAPHY_MS;
+    h.choreoDuration = LOCKDOWN_CHOREOGRAPHY_MS;
+  } else if (Math.abs(h.toOpen - nextGoal) > 0.001) {
+    h.fromOpen = h.openFactor;
+    h.toOpen = nextGoal;
+    h.choreoStart = resolveChoreographyStartTime(transitionEpoch);
+    h.choreoDuration = LOCKDOWN_CHOREOGRAPHY_MS;
+  }
+
   h.targetExposed = isExposed;
   h.isDark = isDark;
 
   h.floorGridMat.color.setHex(draftHex);
-  h.floorGridMat.opacity = isDark ? 0.26 : 0.22;
+  h.floorGridMat.opacity = isDark ? 0.24 : 0.2;
 
   h.plinthMat.color.setHex(plinthHex);
   h.plinthMat.metalness = isDark ? 0.48 : 0.08;
@@ -110,7 +139,8 @@ function syncChamberVisuals(
   h.gimbalMat.color.setHex(coreAccent);
   h.gimbalMat.opacity = isExposed ? 0.55 : 0.85;
   h.sealHaloMat.color.setHex(coreAccent);
-  h.sealHaloMat.opacity = isExposed ? 0.35 : 0.85;
+  h.baseSealOpacity = isExposed ? 0.35 : 0.85;
+  h.sealHaloMat.opacity = h.baseSealOpacity;
 
   h.segments.forEach((seg) => {
     const segColor = isExposed
@@ -163,11 +193,13 @@ function syncChamberVisuals(
 /**
  * Interactive Three.js 3D Dual-State Containment Chamber (FIG 3).
  * Outer concentric shield segments retract & rotate open when exposed,
- * then smoothly interpolate inward and interlock into a Signal Green vault when locked down.
+ * then lock closed into a Signal Green vault along the exact mechanical spring curve
+ * (cubic-bezier(0.22, 1, 0.36, 1)) synchronized with FIG 1 & FIG 2.
  */
 export function ContainmentChamber3D({
   isExposed,
   lens,
+  transitionEpoch,
   isDark,
 }: ContainmentChamber3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -176,6 +208,7 @@ export function ContainmentChamber3D({
   const labelExtRef = useRef<HTMLDivElement | null>(null);
   const handlesRef = useRef<ChamberHandles | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const orbitRef = useRef({
     theta: DEFAULT_THETA,
@@ -189,17 +222,17 @@ export function ContainmentChamber3D({
     idleTimer: 0,
   });
 
-  const latestPropsRef = useRef({ isExposed, isDark });
+  const latestPropsRef = useRef({ isExposed, transitionEpoch, isDark });
   useEffect(() => {
-    latestPropsRef.current = { isExposed, isDark };
-  }, [isExposed, isDark]);
+    latestPropsRef.current = { isExposed, transitionEpoch, isDark };
+  }, [isExposed, transitionEpoch, isDark]);
 
-  // Apply live theme and dual-state transitions cleanly without recreating WebGL
+  // Apply live theme and synchronized dual-state transitions cleanly without recreating WebGL
   useEffect(() => {
     const h = handlesRef.current;
     if (!h) return;
-    syncChamberVisuals(h, isExposed, isDark);
-  }, [isExposed, isDark]);
+    syncChamberVisuals(h, isExposed, isDark, false, transitionEpoch);
+  }, [isExposed, transitionEpoch, isDark]);
 
   // Initialize WebGL scene once on mount
   useEffect(() => {
@@ -263,7 +296,7 @@ export function ContainmentChamber3D({
     const floorGridMat = new THREE.LineBasicMaterial({
       color: 0x9b998f,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.2,
     });
     scene.add(new THREE.LineSegments(floorGridGeo, floorGridMat));
     disposables.push(floorGridGeo, floorGridMat);
@@ -516,6 +549,7 @@ export function ContainmentChamber3D({
       disposables.push(pMat);
     });
 
+    const initOpen = latestPropsRef.current.isExposed ? 1 : 0;
     const handles: ChamberHandles = {
       floorGridMat,
       plinthMat,
@@ -534,17 +568,23 @@ export function ContainmentChamber3D({
       beamMats,
       pulseMeshes,
       pulseMats,
+      openFactor: initOpen,
+      fromOpen: initOpen,
+      toOpen: initOpen,
+      choreoStart: performance.now() - LOCKDOWN_CHOREOGRAPHY_MS,
+      choreoDuration: LOCKDOWN_CHOREOGRAPHY_MS,
+      baseSealOpacity: latestPropsRef.current.isExposed ? 0.35 : 0.85,
       targetExposed: latestPropsRef.current.isExposed,
       isDark: latestPropsRef.current.isDark,
     };
     handlesRef.current = handles;
 
-    // Hydrate initial state via shared helper (zero dark-mode or opacity drift)
-    let openFactor = latestPropsRef.current.isExposed ? 1 : 0;
+    // Hydrate initial state via shared helper
     syncChamberVisuals(
       handles,
       latestPropsRef.current.isExposed,
-      latestPropsRef.current.isDark
+      latestPropsRef.current.isDark,
+      true
     );
 
     let width = Math.max(container.clientWidth, 240);
@@ -555,7 +595,7 @@ export function ContainmentChamber3D({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
-      orbitRef.current.radius = width < 360 ? 9.4 : width < 440 ? 8.2 : 7.3;
+      orbitRef.current.radius = width < 360 ? 9.8 : width < 440 ? 8.8 : 7.3;
     };
     updateSize();
 
@@ -593,12 +633,24 @@ export function ContainmentChamber3D({
       );
       camera.lookAt(0, 0.56, 0);
 
-      // Crisp mechanical snap between open/exposed (1) and locked/interlocked (0)
-      const goal = handlesRef.current?.targetExposed ? 1 : 0;
-      if (reduceMotion) {
-        openFactor = goal;
-      } else {
-        openFactor += (goal - openFactor) * 0.16;
+      // Synchronized mechanical spring curve (cubic-bezier(0.22, 1, 0.36, 1))
+      // locking inner & outer containment shields closed in lockstep with FIG 1 & FIG 2
+      const h = handlesRef.current;
+      let openFactor = h ? h.toOpen : 0;
+      if (h) {
+        const rawT = reduceMotion
+          ? 1
+          : Math.min(1, Math.max(0, (now - h.choreoStart) / h.choreoDuration));
+        const easedT = reduceMotion ? 1 : easeMechanicalSpring(rawT);
+        openFactor = h.fromOpen + (h.toOpen - h.fromOpen) * easedT;
+        h.openFactor = openFactor;
+
+        // Subtle seal-halo punctuation as shields lock tight
+        const lockPulse =
+          !h.targetExposed && !reduceMotion && rawT > 0 && rawT < 1
+            ? Math.sin(rawT * Math.PI) * 0.15
+            : 0;
+        h.sealHaloMat.opacity = Math.min(1, h.baseSealOpacity + lockPulse);
       }
 
       // Retract shield segments radially outward when exposed; interlock tightly when locked down
@@ -668,14 +720,17 @@ export function ContainmentChamber3D({
             ? entry.el.offsetWidth / 2 + 8
             : 58;
         const clampedHalf = Math.min(halfW, width / 2 - 4);
+        const clampedX = Math.max(
+          clampedHalf,
+          Math.min(width - clampedHalf, (projVec.x * 0.5 + 0.5) * width)
+        );
+        const minTopY = clampedX + clampedHalf > width - 126 ? 62 : 38;
         return {
           el: entry.el,
-          x: Math.max(
-            clampedHalf,
-            Math.min(width - clampedHalf, (projVec.x * 0.5 + 0.5) * width)
-          ),
+          halfW: clampedHalf,
+          x: clampedX,
           y: Math.max(
-            38,
+            minTopY,
             Math.min(height - 12, (-projVec.y * 0.5 + 0.5) * height)
           ),
           z: projVec.z,
@@ -685,15 +740,16 @@ export function ContainmentChamber3D({
       // Vertical separation pass so pills never overlap at any viewport width
       items.sort((a, b) => a.y - b.y);
       const minDy = 30;
-      const minDx = width < 380 ? 112 : 132;
       for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i];
           const b = items[j];
+          const minDx = a.halfW + b.halfW - 4;
           if (Math.abs(a.x - b.x) < minDx && b.y - a.y < minDy) {
             const shift = (minDy - (b.y - a.y)) / 2;
-            a.y = Math.max(36, a.y - shift);
-            b.y = Math.min(height - 12, b.y + shift);
+            const aMinTop = a.x + a.halfW > width - 126 ? 62 : 36;
+            a.y = Math.max(aMinTop, a.y - shift);
+            b.y = Math.min(height - 12, Math.max(a.y + minDy, b.y + shift));
           }
         }
       }
@@ -726,6 +782,7 @@ export function ContainmentChamber3D({
     orb.lastX = e.clientX;
     orb.lastY = e.clientY;
     orb.idleTimer = 0;
+    setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
@@ -743,6 +800,7 @@ export function ContainmentChamber3D({
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     orbitRef.current.dragging = false;
+    setIsDragging(false);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -793,6 +851,12 @@ export function ContainmentChamber3D({
       role="img"
       aria-label={`Interactive 3D containment chamber. Status: ${isExposed ? "shield open" : "vault locked"}. Drag to rotate, double-click to reset view.`}
     >
+      {/* Subtle radial-faded architectural drafting grid behind WebGL stage */}
+      <div
+        aria-hidden="true"
+        className="arch-drafting-stage-grid pointer-events-none absolute inset-0 rounded-[17px]"
+      />
+
       <div
         ref={containerRef}
         className="absolute inset-0 overflow-hidden rounded-[17px]"
@@ -857,16 +921,21 @@ export function ContainmentChamber3D({
         </div>
       </div>
 
-      {/* Minimal Architectural Orbit Hint Tag */}
+      {/* Frosted-Glass Corner Overlay Control (backdrop-blur-md + WCAG AA contrast) */}
       <div
-        className="arch-callout pointer-events-none absolute top-2.5 right-2.5 text-[10px] font-semibold tracking-[0.06em]"
-        style={{
-          backgroundColor: "var(--surface)",
-          color: "var(--ink-secondary)",
-          borderColor: "var(--hairline)",
-        }}
+        data-active={isDragging ? "true" : "false"}
+        className="frosted-control-pill pointer-events-none absolute top-2.5 right-2.5 z-[150] inline-flex items-center gap-1.5 backdrop-blur-md"
       >
-        DRAG TO ORBIT
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 rounded-full"
+          style={{
+            backgroundColor: isDragging
+              ? "var(--signal-green)"
+              : "var(--ink-secondary)",
+          }}
+        />
+        <span>DRAG TO ORBIT</span>
       </div>
     </div>
   );

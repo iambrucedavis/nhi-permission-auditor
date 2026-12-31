@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import {
+  LOCKDOWN_CHOREOGRAPHY_MS,
+  easeMechanicalSpring,
+  resolveChoreographyStartTime,
+} from "@/lib/motion";
 
 export interface SafetyDimensionItem {
   label: string;
@@ -15,6 +20,8 @@ interface SafetyDimensions3DProps {
     SafetyDimensionItem,
     SafetyDimensionItem,
   ];
+  /** Shared monotonic transition epoch synchronizing lockdown choreography across FIG 1/2/3 */
+  transitionEpoch?: number;
   lockdownSimulated: boolean;
   isDark: boolean;
 }
@@ -27,8 +34,10 @@ interface PillarRefs {
   capMesh: THREE.Mesh;
   capMat: THREE.MeshStandardMaterial;
   cageMat: THREE.LineBasicMaterial;
+  fromHeight: number;
   currentHeight: number;
   targetHeight: number;
+  baseCapEmissive: number;
 }
 
 interface SceneHandles {
@@ -45,6 +54,10 @@ interface SceneHandles {
   outerTrackMat: THREE.LineBasicMaterial;
   beamMat: THREE.LineBasicMaterial;
   pillars: PillarRefs[];
+  choreoStart: number;
+  choreoDuration: number;
+  fromHaloScale: number;
+  toHaloScale: number;
   effectiveSafe: boolean;
 }
 
@@ -81,7 +94,8 @@ function syncSceneVisuals(
   dimensions: SafetyDimensions3DProps["dimensions"],
   lockdownSimulated: boolean,
   isDark: boolean,
-  snapHeights = false
+  snapHeights = false,
+  transitionEpoch?: number
 ) {
   const redHex = isDark ? 0xff453a : 0xd93829;
   const amberHex = isDark ? 0xff9f0a : 0xc97a16;
@@ -100,7 +114,7 @@ function syncSceneVisuals(
   h.plinthEdgeMat.color.setHex(edgeHex);
   h.plinthEdgeMat.opacity = isDark ? 0.42 : 0.34;
   h.floorGridMat.color.setHex(gridHex);
-  h.floorGridMat.opacity = isDark ? 0.26 : 0.22;
+  h.floorGridMat.opacity = isDark ? 0.24 : 0.2;
   h.gridMat.color.setHex(gridHex);
   h.gridMat.opacity = isDark ? 0.34 : 0.3;
 
@@ -120,6 +134,9 @@ function syncSceneVisuals(
   h.beamMat.opacity = allSafe ? 0.72 : 0.4;
   h.effectiveSafe = allSafe;
 
+  const nextHaloScale = allSafe ? 0.78 : 1.04;
+  let needsChoreo = Math.abs(h.toHaloScale - nextHaloScale) > 0.001;
+
   dimensions.forEach((dim, idx) => {
     const p = h.pillars[idx];
     if (!p) return;
@@ -127,9 +144,18 @@ function syncSceneVisuals(
     const targetH =
       MIN_PILLAR_HEIGHT +
       (safetyPct / 100) * (MAX_PILLAR_HEIGHT - MIN_PILLAR_HEIGHT);
-    p.targetHeight = targetH;
+
+    if (Math.abs(p.targetHeight - targetH) > 0.001) {
+      needsChoreo = true;
+    }
+
     if (snapHeights) {
+      p.fromHeight = targetH;
       p.currentHeight = targetH;
+      p.targetHeight = targetH;
+    } else {
+      p.fromHeight = p.currentHeight;
+      p.targetHeight = targetH;
     }
 
     const tone = getTone(dim.riskScore, lockdownSimulated);
@@ -143,19 +169,35 @@ function syncSceneVisuals(
     p.edgeMat.opacity = tone === "safe" ? 0.85 : 0.95;
     p.capMat.color.setHex(toneHex);
     p.capMat.emissive.setHex(toneHex);
-    p.capMat.emissiveIntensity = isDark ? 0.48 : 0.18;
+    p.baseCapEmissive = isDark ? 0.48 : 0.18;
+    p.capMat.emissiveIntensity = p.baseCapEmissive;
     p.cageMat.color.setHex(tone === "safe" ? greenHex : edgeHex);
     p.cageMat.opacity = tone === "safe" ? 0.36 : 0.24;
   });
+
+  if (snapHeights) {
+    h.fromHaloScale = nextHaloScale;
+    h.toHaloScale = nextHaloScale;
+    h.haloMesh.scale.set(nextHaloScale, nextHaloScale, 1);
+    h.choreoStart = performance.now() - LOCKDOWN_CHOREOGRAPHY_MS;
+    h.choreoDuration = LOCKDOWN_CHOREOGRAPHY_MS;
+  } else if (needsChoreo) {
+    h.fromHaloScale = h.haloMesh.scale.x;
+    h.toHaloScale = nextHaloScale;
+    h.choreoStart = resolveChoreographyStartTime(transitionEpoch);
+    h.choreoDuration = LOCKDOWN_CHOREOGRAPHY_MS;
+  }
 }
 
 /**
  * Interactive Three.js 3D Architectural Containment Core
  * matching FIG 1 (AccessTopology3D) lighting, drafting grid, orbital halo,
- * drag-to-orbit camera, and depth-sorted Geist Mono callout tags.
+ * drag-to-orbit camera, synchronized mechanical spring pillar choreography,
+ * and depth-sorted Geist Mono callout tags.
  */
 export function SafetyDimensions3D({
   dimensions,
+  transitionEpoch,
   lockdownSimulated,
   isDark,
 }: SafetyDimensions3DProps) {
@@ -163,6 +205,7 @@ export function SafetyDimensions3D({
   const labelRefs = useRef<(HTMLDivElement | null)[]>([]);
   const handlesRef = useRef<SceneHandles | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const orbitRef = useRef({
     theta: DEFAULT_THETA,
@@ -176,17 +219,34 @@ export function SafetyDimensions3D({
     idleTimer: 0,
   });
 
-  const latestPropsRef = useRef({ dimensions, lockdownSimulated, isDark });
+  const latestPropsRef = useRef({
+    dimensions,
+    transitionEpoch,
+    lockdownSimulated,
+    isDark,
+  });
   useEffect(() => {
-    latestPropsRef.current = { dimensions, lockdownSimulated, isDark };
-  }, [dimensions, lockdownSimulated, isDark]);
+    latestPropsRef.current = {
+      dimensions,
+      transitionEpoch,
+      lockdownSimulated,
+      isDark,
+    };
+  }, [dimensions, transitionEpoch, lockdownSimulated, isDark]);
 
-  // Apply live theme, risk scores, and locked-down transitions without recreating WebGL
+  // Apply live theme, risk scores, and synchronized locked-down transitions without recreating WebGL
   useEffect(() => {
     const h = handlesRef.current;
     if (!h) return;
-    syncSceneVisuals(h, dimensions, lockdownSimulated, isDark, false);
-  }, [dimensions, lockdownSimulated, isDark]);
+    syncSceneVisuals(
+      h,
+      dimensions,
+      lockdownSimulated,
+      isDark,
+      false,
+      transitionEpoch
+    );
+  }, [dimensions, transitionEpoch, lockdownSimulated, isDark]);
 
   // Initialize Three.js WebGL scene once on mount
   useEffect(() => {
@@ -250,7 +310,7 @@ export function SafetyDimensions3D({
     const floorGridMat = new THREE.LineBasicMaterial({
       color: 0x9b998f,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.2,
     });
     scene.add(new THREE.LineSegments(floorGridGeo, floorGridMat));
     disposables.push(floorGridGeo, floorGridMat);
@@ -477,8 +537,10 @@ export function SafetyDimensions3D({
         capMesh,
         capMat,
         cageMat,
+        fromHeight: 0.5,
         currentHeight: 0.5,
         targetHeight: 0.5,
+        baseCapEmissive: 0.18,
       };
     });
 
@@ -496,11 +558,15 @@ export function SafetyDimensions3D({
       outerTrackMat,
       beamMat,
       pillars,
+      choreoStart: performance.now() - LOCKDOWN_CHOREOGRAPHY_MS,
+      choreoDuration: LOCKDOWN_CHOREOGRAPHY_MS,
+      fromHaloScale: 1.04,
+      toHaloScale: 1.04,
       effectiveSafe: false,
     };
     handlesRef.current = handles;
 
-    // Hydrate initial colors & heights via shared helper (zero dark-mode or opacity drift)
+    // Hydrate initial colors & heights via shared helper
     {
       const { dimensions: d0, lockdownSimulated: l0, isDark: dark0 } =
         latestPropsRef.current;
@@ -516,7 +582,7 @@ export function SafetyDimensions3D({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
-      orbitRef.current.radius = width < 420 ? 9.6 : width < 640 ? 8.6 : 7.7;
+      orbitRef.current.radius = width < 420 ? 10.2 : width < 640 ? 8.8 : 7.7;
     };
     updateSize();
 
@@ -556,7 +622,7 @@ export function SafetyDimensions3D({
       );
       camera.lookAt(0, 0.94, 0);
 
-      // Gentle core poise + FIG-1-style perimeter halo rotation & lockdown contraction
+      // Gentle core poise + perimeter halo rotation
       if (!reduceMotion) {
         coreGroup.position.y = PLINTH_TOP_Y + 1.08 + Math.sin(elapsed * 1.4) * 0.04;
         coreGroup.rotation.y = elapsed * 0.3;
@@ -567,22 +633,36 @@ export function SafetyDimensions3D({
         coreGroup.rotation.y = 0;
       }
 
-      const targetHaloScale = handlesRef.current?.effectiveSafe ? 0.8 : 1.04;
-      haloMesh.scale.x += (targetHaloScale - haloMesh.scale.x) * 0.08;
-      haloMesh.scale.y += (targetHaloScale - haloMesh.scale.y) * 0.08;
+      // Synchronized mechanical spring curve (cubic-bezier(0.22, 1, 0.36, 1))
+      // driving full-height pillar extension and halo contraction in lockstep with FIG 1 & FIG 3
+      const h = handlesRef.current;
+      const rawT = h
+        ? reduceMotion
+          ? 1
+          : Math.min(1, Math.max(0, (now - h.choreoStart) / h.choreoDuration))
+        : 1;
+      const easedT = reduceMotion ? 1 : easeMechanicalSpring(rawT);
 
-      // Smoothly animate pillar vertical heights toward targets
+      if (h) {
+        const curHalo = h.fromHaloScale + (h.toHaloScale - h.fromHaloScale) * easedT;
+        haloMesh.scale.set(curHalo, curHalo, 1);
+      }
+
+      // Brief tactile cap glow pulse as pillars seat at crown height
+      const lockPulse =
+        h?.effectiveSafe && !reduceMotion && rawT > 0 && rawT < 1
+          ? Math.sin(rawT * Math.PI) * 0.22
+          : 0;
+
       pillars.forEach((p, idx) => {
-        if (reduceMotion) {
-          p.currentHeight = p.targetHeight;
-        } else {
-          p.currentHeight += (p.targetHeight - p.currentHeight) * 0.1;
-        }
+        p.currentHeight =
+          p.fromHeight + (p.targetHeight - p.fromHeight) * easedT;
         const [x, z] = PILLAR_COORDS[idx];
-        const h = p.currentHeight;
-        p.bodyMesh.scale.y = h;
-        p.bodyMesh.position.set(x, PLINTH_TOP_Y + h / 2, z);
-        p.capMesh.position.set(x, PLINTH_TOP_Y + h + 0.045, z);
+        const heightVal = p.currentHeight;
+        p.bodyMesh.scale.y = heightVal;
+        p.bodyMesh.position.set(x, PLINTH_TOP_Y + heightVal / 2, z);
+        p.capMesh.position.set(x, PLINTH_TOP_Y + heightVal + 0.045, z);
+        p.capMat.emissiveIntensity = p.baseCapEmissive + lockPulse;
       });
 
       renderer.render(scene, camera);
@@ -602,28 +682,31 @@ export function SafetyDimensions3D({
         });
       });
 
-      // Keep labels strictly inside container edges using measured widths
+      // Keep labels strictly inside container edges using measured widths & clear top-right orbit pill
       const fallbackHalf = width < 420 ? 78 : 74;
+      const halfWidths = new Map<number, number>();
       projected.forEach((pt) => {
         const el = labelRefs.current[pt.idx];
         const halfW = el && el.offsetWidth > 0 ? el.offsetWidth / 2 + 8 : fallbackHalf;
         const clampedHalf = Math.min(halfW, width / 2 - 4);
+        halfWidths.set(pt.idx, clampedHalf);
         pt.x = Math.max(clampedHalf, Math.min(width - clampedHalf, pt.x));
-        pt.y = Math.max(36, Math.min(height - 14, pt.y));
+        const underOrbitPill = pt.x + clampedHalf > width - 126;
+        const minTopY = underOrbitPill ? 64 : 40;
+        pt.y = Math.max(minTopY, Math.min(height - 14, pt.y));
       });
 
-      // Vertical push-apart pass so pills never overlap at any orbit angle
+      // Monotonic downward push-apart pass so pills never overlap at any orbit angle
       projected.sort((a, b) => a.y - b.y);
-      const minDy = 30;
-      const minDx = width < 420 ? 116 : 142;
+      const minDy = 26;
       for (let i = 0; i < projected.length; i++) {
+        const a = projected[i];
+        const aHalf = halfWidths.get(a.idx) ?? fallbackHalf;
         for (let j = i + 1; j < projected.length; j++) {
-          const a = projected[i];
           const b = projected[j];
-          if (Math.abs(a.x - b.x) < minDx && b.y - a.y < minDy) {
-            const shift = (minDy - (b.y - a.y)) / 2;
-            a.y = Math.max(34, a.y - shift);
-            b.y = Math.min(height - 12, b.y + shift);
+          const bHalf = halfWidths.get(b.idx) ?? fallbackHalf;
+          if (Math.abs(a.x - b.x) < aHalf + bHalf && b.y - a.y < minDy) {
+            b.y = Math.min(height - 10, a.y + minDy);
           }
         }
       }
@@ -657,6 +740,7 @@ export function SafetyDimensions3D({
     orb.lastX = e.clientX;
     orb.lastY = e.clientY;
     orb.idleTimer = 0;
+    setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   }
 
@@ -674,6 +758,7 @@ export function SafetyDimensions3D({
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     orbitRef.current.dragging = false;
+    setIsDragging(false);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -708,6 +793,12 @@ export function SafetyDimensions3D({
       role="img"
       aria-label="Interactive 3D containment pillars for the four safety dimensions. Drag to rotate, double-click to reset view."
     >
+      {/* Subtle radial-faded architectural drafting grid behind WebGL stage */}
+      <div
+        aria-hidden="true"
+        className="arch-drafting-stage-grid pointer-events-none absolute inset-0 rounded-[17px]"
+      />
+
       <div
         ref={containerRef}
         className="absolute inset-0 overflow-hidden rounded-[17px]"
@@ -770,16 +861,21 @@ export function SafetyDimensions3D({
         })}
       </div>
 
-      {/* Minimal Architectural Orbit Hint Tag */}
+      {/* Frosted-Glass Corner Overlay Control (backdrop-blur-md + WCAG AA contrast) */}
       <div
-        className="arch-callout pointer-events-none absolute top-2.5 right-2.5 text-[10px] font-semibold tracking-[0.06em]"
-        style={{
-          backgroundColor: "var(--surface)",
-          color: "var(--ink-secondary)",
-          borderColor: "var(--hairline)",
-        }}
+        data-active={isDragging ? "true" : "false"}
+        className="frosted-control-pill pointer-events-none absolute top-2.5 right-2.5 z-[150] inline-flex items-center gap-1.5 backdrop-blur-md"
       >
-        DRAG TO ORBIT
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 rounded-full"
+          style={{
+            backgroundColor: isDragging
+              ? "var(--signal-green)"
+              : "var(--ink-secondary)",
+          }}
+        />
+        <span>DRAG TO ORBIT</span>
       </div>
     </div>
   );
