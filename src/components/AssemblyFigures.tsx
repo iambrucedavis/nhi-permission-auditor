@@ -1,10 +1,297 @@
 "use client";
 
-import React, { useId, useState } from "react";
-export { AccessTopology3D as AccessTopologyFigure } from "./AccessTopology3D";
-export { SafetyDimensions3D } from "./SafetyDimensions3D";
-export { ContainmentChamber3D } from "./ContainmentChamber3D";
+import React, { memo, useId, useState } from "react";
+import dynamic from "next/dynamic";
 export { RiskGauge as PostureArcGauge, postureScoreColor } from "./RiskGauge";
+
+interface Stage3DSkeletonProps {
+  figureStamp: string;
+  subtitle: string;
+}
+
+/**
+ * Architectural CAD glass-bezel loading skeleton with exact 340px height
+ * matching AccessTopology3D, SafetyDimensions3D, and ContainmentChamber3D (CLS = 0).
+ */
+export function Stage3DSkeleton({ figureStamp, subtitle }: Stage3DSkeletonProps) {
+  return (
+    <div
+      role="status"
+      aria-label={`Loading ${figureStamp}`}
+      className="floating-plinth glassbox-chamber-viewport relative flex h-[340px] min-h-[340px] w-full items-center justify-center overflow-hidden bg-[var(--surface-birch)] select-none"
+    >
+      <div
+        aria-hidden="true"
+        className="arch-drafting-stage-grid pointer-events-none absolute inset-0 rounded-[17px]"
+      />
+      <GlassboxViewportOverlay
+        figureStamp={figureStamp}
+        scaleStamp="CAD-VIEW // 1:1"
+        xrayMode={false}
+      />
+      <div className="relative z-10 flex flex-col items-center gap-3 px-4 text-center">
+        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--hairline-strong)] bg-[var(--surface)]/80 shadow-xs backdrop-blur-xs motion-safe:animate-pulse">
+          <svg
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+            className="h-8 w-8 text-[var(--ink-secondary)]"
+          >
+            <polygon
+              points="16,3 27.5,9.5 27.5,22.5 16,29 4.5,22.5 4.5,9.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeDasharray="3 2"
+            />
+            <path
+              d="M4.5 9.5L16 16M27.5 9.5L16 16M16 16V29"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeOpacity="0.55"
+            />
+          </svg>
+        </div>
+        <div className="space-y-0.5">
+          <div className="font-mono text-[10px] font-bold tracking-[0.08em] text-[var(--ink)] uppercase">
+            INITIALIZING 3D STAGE
+          </div>
+          <div className="font-mono text-[9.5px] tracking-[0.05em] text-[var(--ink-secondary)] uppercase">
+            {subtitle}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const AccessTopologyFigure = dynamic(
+  () => import("./AccessTopology3D").then((m) => m.AccessTopology3D),
+  {
+    ssr: false,
+    loading: () => (
+      <Stage3DSkeleton
+        figureStamp="FIG 01 · TOPOLOGY"
+        subtitle="WEBGL ACCESS TOPOLOGY"
+      />
+    ),
+  }
+);
+
+export const SafetyDimensions3D = dynamic(
+  () => import("./SafetyDimensions3D").then((m) => m.SafetyDimensions3D),
+  {
+    ssr: false,
+    loading: () => (
+      <Stage3DSkeleton
+        figureStamp="FIG 04 · CORE"
+        subtitle="WEBGL CONTAINMENT CORE"
+      />
+    ),
+  }
+);
+
+export const ContainmentChamber3D = dynamic(
+  () => import("./ContainmentChamber3D").then((m) => m.ContainmentChamber3D),
+  {
+    ssr: false,
+    loading: () => (
+      <Stage3DSkeleton
+        figureStamp="FIG 03 · CHAMBER"
+        subtitle="WEBGL CONTAINMENT CHAMBER"
+      />
+    ),
+  }
+);
+
+interface StageOrbitXRayControlsProps {
+  xrayMode: boolean;
+  onToggleXRay: () => void;
+  isDragging: boolean;
+  figureLabel: string;
+}
+
+/**
+ * Shared architectural corner overlay bar placing the sleek X-RAY CAD wireframe
+ * micro-toggle right beside the DRAG TO ORBIT pill on every 3D plinth stage.
+ */
+export function StageOrbitXRayControls({
+  xrayMode,
+  onToggleXRay,
+  isDragging,
+  figureLabel,
+}: StageOrbitXRayControlsProps) {
+  return (
+    <div className="absolute top-2.5 right-2.5 z-[155] flex items-center gap-1.5">
+      <button
+        type="button"
+        aria-pressed={xrayMode}
+        aria-label={`Toggle X-RAY architectural CAD wireframe mode on ${figureLabel}`}
+        data-active={xrayMode ? "true" : "false"}
+        data-xray-state={xrayMode ? "on" : "off"}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleXRay();
+        }}
+        className="frosted-control-pill xray-toggle-pill inline-flex cursor-pointer items-center gap-1.5 backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+      >
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
+          style={{
+            backgroundColor: xrayMode
+              ? "var(--xray-accent)"
+              : "var(--ink-secondary)",
+          }}
+        />
+        <span>X-RAY</span>
+      </button>
+
+      <div
+        data-active={isDragging ? "true" : "false"}
+        className="frosted-control-pill pointer-events-none inline-flex items-center gap-1.5 backdrop-blur-md"
+      >
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 shrink-0 rounded-full"
+          style={{
+            backgroundColor: isDragging
+              ? "var(--signal-green)"
+              : "var(--ink-secondary)",
+          }}
+        />
+        <span className="hidden sm:inline">DRAG TO ORBIT</span>
+        <span className="sm:hidden">ORBIT</span>
+      </div>
+    </div>
+  );
+}
+
+interface XRayTelemetryChipProps {
+  ttlText: string;
+  pathText: string;
+  isSafe: boolean;
+}
+
+/**
+ * Compact frosted CAD wireframe readout revealed inside 3D stages when X-RAY
+ * mode is active, exposing internal token TTL and privilege routing paths.
+ */
+export function XRayTelemetryChip({
+  ttlText,
+  pathText,
+  isSafe,
+}: XRayTelemetryChipProps) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="frosted-control-pill xray-telemetry-chip pointer-events-none absolute bottom-2.5 left-3.5 z-[152] inline-flex max-w-[calc(100%-148px)] items-center gap-1.5 truncate backdrop-blur-md"
+    >
+      <span
+        aria-hidden="true"
+        className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
+        style={{
+          backgroundColor: isSafe ? "var(--signal-green)" : "var(--xray-accent)",
+        }}
+      />
+      <span className="shrink-0 font-bold" style={{ color: "var(--xray-text)" }}>
+        {ttlText}
+      </span>
+      <span aria-hidden="true" className="hidden opacity-45 md:inline">
+        ·
+      </span>
+      <span className="hidden truncate md:inline">{pathText}</span>
+    </div>
+  );
+}
+
+interface GlassboxViewportOverlayProps {
+  /** Compact Geist Mono figure identifier (e.g. "FIG 01 · TOPOLOGY") */
+  figureStamp: string;
+  /** Compact scale/projection stamp (e.g. "CAD-VIEW // 1:1") */
+  scaleStamp?: string;
+  xrayMode: boolean;
+  /** When true, offsets the top-left stamp beneath an existing top-left connector pill */
+  offsetTopLeft?: boolean;
+  /** When true, hides bottom-right stamp so centered replay banner remains uncluttered */
+  hideBottomRight?: boolean;
+}
+
+function CrosshairTick({
+  positionClass,
+  xrayMode,
+}: {
+  positionClass: string;
+  xrayMode: boolean;
+}) {
+  return (
+    <svg
+      viewBox="0 0 11 11"
+      fill="none"
+      aria-hidden="true"
+      data-xray={xrayMode ? "true" : "false"}
+      className={`cad-crosshair ${positionClass}`}
+    >
+      <path
+        d="M5.5 1V10M1 5.5H10"
+        stroke="currentColor"
+        strokeWidth="1.15"
+        strokeLinecap="square"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Shared Architectural Glass & CAD Blueprint registration layer for 3D inspection viewports:
+ * 4 subtle `+` corner crosshairs + compact Geist Mono blueprint coordinate stamps.
+ */
+export function GlassboxViewportOverlay({
+  figureStamp,
+  scaleStamp = "CAD-VIEW // 1:1",
+  xrayMode,
+  offsetTopLeft = false,
+  hideBottomRight = false,
+}: GlassboxViewportOverlayProps) {
+  return (
+    <>
+      <CrosshairTick positionClass="top-1.5 left-1.5" xrayMode={xrayMode} />
+      <CrosshairTick positionClass="top-1.5 right-1.5" xrayMode={xrayMode} />
+      <CrosshairTick positionClass="bottom-1.5 left-1.5" xrayMode={xrayMode} />
+      <CrosshairTick positionClass="bottom-1.5 right-1.5" xrayMode={xrayMode} />
+
+      {/* Top-Left Blueprint Coordinate Stamp */}
+      <div
+        aria-hidden="true"
+        data-xray={xrayMode ? "true" : "false"}
+        className={`cad-blueprint-stamp pointer-events-none absolute left-3.5 z-[146] inline-flex items-center gap-1.5 ${
+          offsetTopLeft ? "top-[38px]" : "top-3"
+        }`}
+      >
+        <span>{figureStamp}</span>
+      </div>
+
+      {/* Bottom-Right Blueprint Scale / Optical X-Ray Stamp */}
+      {!hideBottomRight && (
+        <div
+          aria-hidden="true"
+          data-xray={xrayMode ? "true" : "false"}
+          className="cad-blueprint-stamp pointer-events-none absolute right-3.5 bottom-2.5 z-[146] inline-flex items-center gap-1.5"
+        >
+          {xrayMode && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
+              style={{ backgroundColor: "var(--xray-accent)" }}
+            />
+          )}
+          <span>{xrayMode ? "OPTICAL X-RAY" : scaleStamp}</span>
+        </div>
+      )}
+    </>
+  );
+}
 
 interface CadPalette {
   top: string;
@@ -359,10 +646,24 @@ export interface TopologyTarget {
   exposed: boolean;
 }
 
+export interface SequenceDiagramLabels {
+  ingressExposed: string;
+  ingressSafe: string;
+  agentUnit: string;
+  upperExposed: string;
+  upperSafe: string;
+  lowerExposed: string;
+  lowerSafe: string;
+  internalZone: string;
+  egressExposed: string;
+  egressSafe: string;
+}
+
 interface SequenceIllustrationProps {
   index: 0 | 1 | 2;
   isCritical: boolean;
   isDark: boolean;
+  labels?: SequenceDiagramLabels;
 }
 
 interface NodeTelemetry {
@@ -372,16 +673,30 @@ interface NodeTelemetry {
 }
 
 /** FIG 2 · SEQUENCE DIAGRAM — 3D Architectural CAD Isometric Plinths + Ghost Wireframes + Animated Signal Traces. */
-export function SequenceIllustration({
+export const SequenceIllustration = memo(function SequenceIllustration({
   index,
   isCritical,
   isDark,
+  labels,
 }: SequenceIllustrationProps) {
   const uid = useId().replace(/:/g, "");
   const glowFilterId = `cad-glow-${uid}`;
   const [activeNode, setActiveNode] = useState<string | null>(null);
   const pal = getCadPalette(isDark);
   const signal = isCritical ? pal.red : pal.green;
+
+  const lbl: SequenceDiagramLabels = labels ?? {
+    ingressExposed: "UNTRUSTED INPUT",
+    ingressSafe: "VERIFIED QUERY",
+    agentUnit: "AI AGENT UNIT",
+    upperExposed: "ALL DATA OPEN",
+    upperSafe: "SCOPED READ-ONLY",
+    lowerExposed: "PRIVILEGED VAULT",
+    lowerSafe: "VAULT LOCKED",
+    internalZone: "INTERNAL",
+    egressExposed: "EXTERNAL EXIT",
+    egressSafe: "EGRESS BLOCKED",
+  };
 
   const telemetryMap: Record<string, NodeTelemetry> =
     index === 0
@@ -469,7 +784,19 @@ export function SequenceIllustration({
   const activeInfo = activeNode ? telemetryMap[activeNode] ?? null : null;
 
   return (
-    <div className="relative overflow-hidden rounded-[14px] border border-[var(--hairline)] bg-[var(--surface-birch)] p-1.5">
+    <div className="glassbox-chamber-mini relative overflow-hidden rounded-[14px] bg-[var(--surface-birch)] p-1.5">
+      {/* Subtle architectural + corner registration marks */}
+      <CrosshairTick positionClass="top-1 left-1" xrayMode={false} />
+      <CrosshairTick positionClass="top-1 right-1" xrayMode={false} />
+      <CrosshairTick positionClass="bottom-1 left-1" xrayMode={false} />
+      <CrosshairTick positionClass="bottom-1 right-1" xrayMode={false} />
+      {/* Compact Geist Mono CAD coordinate stamp */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-1.5 left-3.5 z-[5] font-mono text-[8.5px] font-semibold tracking-[0.07em] text-[var(--ink-secondary)] uppercase opacity-80"
+      >
+        FIG 02.{index + 1} · CAD-VIEW
+      </span>
       {/* Faint Isometric Drafting Grid with Radial Edge Fade */}
       <div
         aria-hidden="true"
@@ -561,12 +888,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
+              fontSize: "9px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            {isCritical ? "UNTRUSTED INPUT" : "VERIFIED QUERY"}
+            {isCritical ? lbl.ingressExposed : lbl.ingressSafe}
           </text>
 
           <CadSignalTrace
@@ -600,12 +927,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
+              fontSize: "9px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            AI AGENT UNIT
+            {lbl.agentUnit}
           </text>
         </svg>
       )}
@@ -654,12 +981,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
+              fontSize: "9px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            AI AGENT UNIT
+            {lbl.agentUnit}
           </text>
 
           <CadSignalTrace
@@ -701,12 +1028,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9px",
+              fontSize: "8.5px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            {isCritical ? "ALL DATA OPEN" : "KB ONLY"}
+            {isCritical ? lbl.upperExposed : lbl.upperSafe}
           </text>
 
           <CadIsoModule
@@ -731,12 +1058,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9px",
+              fontSize: "8.5px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            {isCritical ? "PRIVILEGED DB" : "VAULT LOCKED"}
+            {isCritical ? lbl.lowerExposed : lbl.lowerSafe}
           </text>
         </svg>
       )}
@@ -783,12 +1110,12 @@ export function SequenceIllustration({
             fill={pal.labelInk}
             style={{
               fontFamily: "var(--font-mono), Geist Mono, monospace",
-              fontSize: "9.5px",
+              fontSize: "9px",
               fontWeight: 600,
               letterSpacing: "0.04em",
             }}
           >
-            INTERNAL
+            {lbl.internalZone}
           </text>
 
           {/* Translucent Architectural Perimeter Plane */}
@@ -856,12 +1183,12 @@ export function SequenceIllustration({
                 fill={pal.red}
                 style={{
                   fontFamily: "var(--font-mono), Geist Mono, monospace",
-                  fontSize: "9.5px",
+                  fontSize: "9px",
                   fontWeight: 700,
                   letterSpacing: "0.04em",
                 }}
               >
-                EXTERNAL EXIT
+                {lbl.egressExposed}
               </text>
             </>
           ) : (
@@ -911,12 +1238,12 @@ export function SequenceIllustration({
                 fill={pal.green}
                 style={{
                   fontFamily: "var(--font-mono), Geist Mono, monospace",
-                  fontSize: "9.5px",
+                  fontSize: "9px",
                   fontWeight: 700,
                   letterSpacing: "0.04em",
                 }}
               >
-                EGRESS BLOCKED
+                {lbl.egressSafe}
               </text>
             </>
           )}
@@ -924,7 +1251,7 @@ export function SequenceIllustration({
       )}
     </div>
   );
-}
+});
 
 export interface RadarPillar {
   label: string;
@@ -1078,7 +1405,7 @@ interface KeyShavingBannerProps {
 }
 
 /** FIG 5 · LEAST-PRIVILEGE FIX key-shaving silhouette — illuminated emerald hardware medallion in SAFE mode. */
-export function KeyShavingGraphic({
+export const KeyShavingGraphic = memo(function KeyShavingGraphic({
   effectiveSafe,
   transitionEpoch = 0,
 }: KeyShavingBannerProps) {
@@ -1204,4 +1531,4 @@ export function KeyShavingGraphic({
       </svg>
     </div>
   );
-}
+});

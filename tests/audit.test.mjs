@@ -6,7 +6,7 @@ import path from "node:path";
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("Entra ID remediation avoids Mail.Read union bypass and uses safe FIC cutover order", () => {
+test("Hybrid Finance Copilot Entra remediation avoids Mail.Read union bypass and uses safe FIC cutover order", () => {
   const demo = read("src/lib/demo-auditor.ts");
   assert.ok(
     demo.includes('"Mail.Read",\n  "Mail.ReadWrite"'),
@@ -24,27 +24,43 @@ test("Entra ID remediation avoids Mail.Read union bypass and uses safe FIC cutov
   );
 });
 
-test("MCP hardened manifest enforces OAuth 2.1, schema pinning, and gateway policy enforcement", () => {
+test("CyberArk + Windows Server and GCP + Oracle remediations enforce native enterprise guardrails", () => {
   const demo = read("src/lib/demo-auditor.ts");
+  assert.ok(demo.includes("authn-jwt"), "CyberArk remediation must use Conjur JWT auth");
+  assert.ok(demo.includes("New-ADServiceAccount"), "Windows remediation must provision a gMSA");
+  assert.ok(demo.includes("PAM-Prod-DomainAdmins"), "CyberArk scenario must flag PAM-Prod-DomainAdmins");
+  assert.ok(demo.includes("DBMS_RLS.ADD_POLICY"), "Oracle remediation must enforce row-level security");
+  assert.ok(demo.includes("erpDataViewer"), "GCP remediation must create custom erpDataViewer role");
+});
+
+test("IT Helpdesk Triage MCP enforces Entra Administrative Unit, OAuth 2.1, schema pinning, and gateway OPA", () => {
+  const demo = read("src/lib/demo-auditor.ts");
+  assert.ok(demo.includes("New-MgDirectoryAdministrativeUnit"));
   assert.ok(demo.includes("oauth2.1-pkce-rfc8707"));
   assert.ok(demo.includes("sha256-required"));
   assert.ok(demo.includes("mcp-gateway-opa"));
   assert.ok(demo.includes("annotationsAreUntrustedHints: true"));
 });
 
-test("All three mock manifests include NHI lifecycle metadata fields", () => {
+test("All four enterprise mock manifests and custom template include NHI lifecycle metadata fields", () => {
   const mocks = read("src/data/mock-identities.ts");
   for (const field of [
     "owner_team:",
     "credential_type:",
     "token_ttl_minutes:",
     "human_in_the_loop:",
+    "discoverySource:",
   ]) {
     const count = mocks.split(field).length - 1;
-    assert.ok(count >= 4, `Expected ${field} in all 3 mocks + custom template (found ${count})`);
+    assert.ok(
+      count >= 5,
+      `Expected ${field} in all 4 enterprise mocks + custom template (found ${count})`
+    );
   }
-  assert.ok(mocks.includes("poolAttributeCondition"));
-  assert.ok(mocks.includes("hitl_policy"));
+  assert.ok(mocks.includes("spn-fin-copilot-prod"));
+  assert.ok(mocks.includes("svc_deploy_win04$"));
+  assert.ok(mocks.includes("sa-erp-rag-agent@prod.iam"));
+  assert.ok(mocks.includes("mcp-servicedesk-bot"));
 });
 
 test("API route enforces XML prompt-injection delimiting, rate limiting, and Content-Type checks", () => {
@@ -54,6 +70,8 @@ test("API route enforces XML prompt-injection delimiting, rate limiting, and Con
   assert.ok(route.includes("checkRateLimit"));
   assert.ok(route.includes("status: 429"));
   assert.ok(route.includes("status: 415"));
+  assert.ok(route.includes("CyberArk"));
+  assert.ok(route.includes("Oracle"));
 });
 
 test("next.config.ts defines baseline HTTP security headers", () => {
@@ -65,7 +83,7 @@ test("next.config.ts defines baseline HTTP security headers", () => {
 });
 
 test("API route live-status and Demo Mode validation contract", async () => {
-  const baseUrl = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  const baseUrl = process.env.TEST_BASE_URL || "http://127.0.0.1:3005";
   let reachable = false;
   try {
     const probe = await fetch(`${baseUrl}/api/audit`);
@@ -93,7 +111,7 @@ test("API route live-status and Demo Mode validation contract", async () => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      identityId: "entra-mail-webhook-sp",
+      identityId: "entra-fin-copilot-sp",
       manifest: "{}",
       forceDemo: true,
     }),
@@ -102,6 +120,10 @@ test("API route live-status and Demo Mode validation contract", async () => {
   const data = await entraRes.json();
   assert.equal(data.result.riskScore, 89);
   assert.equal(data.result.nhiHygiene.isOrphaned, true);
-  assert.ok(data.result.remediation.remediatedManifestJson.includes('"graphApplicationPermissions": []'));
+  assert.ok(
+    data.result.remediation.remediatedManifestJson.includes(
+      '"graphApplicationPermissions": []'
+    )
+  );
   assert.ok(data.result.toxicWarnings[0].mitreAtlasTag.startsWith("AML.T"));
 });

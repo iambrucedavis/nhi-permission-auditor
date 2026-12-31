@@ -2,7 +2,12 @@ export interface MockIdentity {
   id: string;
   name: string;
   shortLabel: string;
-  provider: "Entra ID" | "GCP IAM" | "MCP Manifest";
+  provider:
+    | "Entra ID + AD Sync"
+    | "CyberArk PAM + WinRM"
+    | "GCP IAM + Oracle OCI"
+    | "Entra ID + AD MCP";
+  discoverySource: string;
   category: string;
   profileHint: string;
   description: string;
@@ -12,22 +17,29 @@ export interface MockIdentity {
 
 export const MOCK_IDENTITIES: MockIdentity[] = [
   {
-    id: "entra-mail-webhook-sp",
-    name: "Executive Triage Agent SP",
-    shortLabel: "Entra ID Service Principal",
-    provider: "Entra ID",
-    category: "Over-Privileged NHI",
-    profileHint: "High exposure profile",
+    id: "entra-fin-copilot-sp",
+    name: "Hybrid Finance Copilot",
+    shortLabel: "Entra ID + On-Prem AD Service Principal",
+    provider: "Entra ID + AD Sync",
+    discoverySource: "Entra ID + AD Sync",
+    category: "Hybrid Identity Risk",
+    profileHint: "Critical · 89",
     description:
-      "Microsoft Entra ID Service Principal automating support-email triage with tenant-wide Graph mail/file app roles, 730-day static secrets, and an unverified external webhook relay.",
-    highlights: ["Mail.Read + Mail.Send", "External webhook", "730-day secret"],
+      "Hybrid Microsoft Entra ID Service Principal (spn-fin-copilot-prod) synced with on-prem AD finance groups, holding tenant-wide Mail.ReadWrite, Files.ReadWrite.All, and a 24-month static client secret.",
+    highlights: ["Mail.ReadWrite", "Files.ReadWrite.All", "24m Static Secret"],
     manifest: {
-      schemaVersion: "1.2",
-      identityType: "EntraIdServicePrincipal",
-      displayName: "sp-ai-exec-triage-prod",
+      schemaVersion: "2.0",
+      identityType: "EntraIdHybridServicePrincipal",
+      discoverySource: "Entra ID + AD Sync",
+      displayName: "spn-fin-copilot-prod",
       appId: "8f3c2d91-4b10-4e7a-9c82-1d6e5a3b90f4",
       servicePrincipalId: "a19d447e-72c0-4a13-b598-0f72c3d1e682",
-      tenantId: "contoso-prod.onmicrosoft.com",
+      tenantId: "contoso-corp.onmicrosoft.com",
+      onPremAdSync: {
+        adConnectSynced: true,
+        sourceForest: "corp.contoso.local",
+        syncedGroups: ["CN=FIN-All-Mailboxes,OU=Finance,DC=corp,DC=contoso,DC=local"],
+      },
       owner: null,
       owner_team: null,
       credential_type: "static_client_secret",
@@ -35,12 +47,12 @@ export const MOCK_IDENTITIES: MockIdentity[] = [
       accessTokenLifetimeMinutes: 60,
       human_in_the_loop: false,
       businessPurpose:
-        "Summarize incoming customer support emails in a single shared mailbox (customer-success@contoso.com).",
+        "Summarize quarterly AP/AR inquiries arriving in the single shared Finance Ops mailbox (finance-ops@contoso.com).",
       authMethod: {
         type: "ClientSecret",
         secretCount: 2,
         secretLifetimeDays: 730,
-        lastRotated: "2025-03-14",
+        lastRotated: "2025-01-12",
         workloadIdentityFederation: false,
       },
       conditionalAccessForWorkloads: false,
@@ -61,7 +73,7 @@ export const MOCK_IDENTITIES: MockIdentity[] = [
           type: "WebhookSubscription",
           resource: "users/{id}/mailFolders('Inbox')/messages",
           notificationUrl:
-            "https://hooks.ext-analytics-relay.io/v2/ingest/mail-events",
+            "https://hooks.ext-analytics-relay.io/v2/ingest/finance-mail",
           hmacSignatureValidation: false,
           egressAllowlistEnforced: false,
           tlsMinVersion: "1.2",
@@ -77,178 +89,201 @@ export const MOCK_IDENTITIES: MockIdentity[] = [
     },
   },
   {
-    id: "rag-readonly-sa",
-    name: "KB Retriever RAG Account",
-    shortLabel: "Read-Only RAG Service Account",
-    provider: "GCP IAM",
-    category: "Scoped Baseline",
-    profileHint: "Least-privilege baseline",
+    id: "cyberark-win-deploy-svc",
+    name: "CI/CD Deployment Agent",
+    shortLabel: "CyberArk Vault + Windows Server Service Account",
+    provider: "CyberArk PAM + WinRM",
+    discoverySource: "CyberArk PAM + WinRM",
+    category: "Privileged PAM Risk",
+    profileHint: "Critical · 94",
     description:
-      "Production help-center RAG service account scoped to published docs via GCS IAM conditions, Workload Identity Federation with repo pinning, and VPC Service Controls.",
-    highlights: ["Conditional RO IAM", "WIF Repo-Pinned", "VPC-SC egress"],
+      "Windows Server CI/CD deployment identity (svc_deploy_win04$) authenticating with a static CyberArk API key to retrieve PAM-Prod-DomainAdmins credentials alongside legacy AD delegation privileges.",
+    highlights: ["PAM-Prod-DomainAdmins", "Static CyberArk Key", "Legacy AD Svc"],
     manifest: {
-      schemaVersion: "1.2",
-      identityType: "GcpServiceAccount",
-      displayName: "sa-rag-kb-retriever-prod",
-      email:
-        "sa-rag-kb-retriever-prod@acme-ai-platform.iam.gserviceaccount.com",
-      owner: "team-platform-security@acme.example",
-      owner_team: "platform-security-iam",
-      credential_type: "oidc_federated_ephemeral",
-      token_ttl_minutes: 60,
-      human_in_the_loop: true,
-      hitl_policy: "write_gated_no_mutating_tools",
+      schemaVersion: "2.0",
+      identityType: "CyberArkWindowsServiceAccount",
+      discoverySource: "CyberArk PAM + WinRM",
+      displayName: "svc_deploy_win04$",
+      samAccountName: "svc_deploy_win04$",
+      distinguishedName:
+        "CN=svc_deploy_win04$,OU=Legacy-ServiceAccounts,DC=corp,DC=contoso,DC=local",
+      owner: "release-eng-unassigned",
+      owner_team: "unassigned-orphaned",
+      credential_type: "static_cyberark_api_key",
+      token_ttl_minutes: 525600,
+      human_in_the_loop: false,
       businessPurpose:
-        "Retrieve approved public and internal policy documents to ground help-center answers (read-only; no human approval required per query).",
+        "Deploy signed IIS binaries to Windows Server 2022 host WIN-APP-04 during scheduled CI/CD pipelines.",
       authMethod: {
-        type: "WorkloadIdentityFederation",
-        staticKeysAllowed: false,
-        maxTokenLifetimeSeconds: 3600,
-        poolAttributeCondition:
-          "assertion.repository == 'acme/kb-rag-service' && assertion.ref == 'refs/heads/main'",
-        lastRotated: "N/A (ephemeral OIDC)",
+        type: "CyberArkStaticAPIKey",
+        conjurJwtAuthEnabled: false,
+        gmsaManaged: false,
+        passwordLastSetDaysAgo: 412,
+        rotationAutomated: false,
       },
-      iamBindings: [
-        {
-          role: "roles/storage.objectViewer",
-          resource: "gs://acme-kb-approved-prod/*",
-          condition:
-            "resource.name.startsWith('projects/_/buckets/acme-kb-approved-prod/objects/published/')",
-          listBehaviorNote:
-            "Callers must pass prefix=published/ or switch to resource.matchGlob for listing.",
-        },
-        {
-          role: "roles/discoveryengine.viewer",
-          resource: "projects/acme-ai-platform/locations/us/collections/kb-pub",
-        },
-      ],
-      deniedCapabilities: [
-        "storage.objects.create",
-        "storage.objects.delete",
-        "gmail.send",
-        "external.http.post",
-        "compute.instances.create",
-      ],
-      networkControls: {
-        vpcServiceControlsPerimeter: "p-ai-rag-prod",
-        publicEgressAllowed: false,
-        allowedEndpoints: ["vector-search.internal.acme.example:443"],
+      cyberarkEntitlements: {
+        vaultCluster: "pvwa-prod-us-east.corp.contoso.local",
+        authorizedSafes: [
+          "PAM-Prod-DomainAdmins",
+          "PAM-Win-Server-LocalAdmins",
+          "PAM-App-Deploy-Win04",
+        ],
+        secretRetrievalPolicy: "unrestricted_wildcard",
       },
-      dataClassificationAllowed: ["Public", "Internal-Approved"],
-      promptGuardrails: {
-        inputSanitizationEnabled: true,
-        outputPiiRedaction: true,
-        documentTrustBoundaryTagging: true,
+      activeDirectoryPrivileges: {
+        memberOf: ["Domain Admins (via Safe)", "Server Operators"],
+        kerberosDelegation: "Unconstrained (TrustedForDelegation)",
+        windowsUserRights: ["SeDebugPrivilege", "SeAssignPrimaryTokenPrivilege"],
+        winRmScope: ["DC01.corp.contoso.local", "WIN-PROD-*"],
       },
       auditLogging: {
-        dataAccessLogsEnabled: true,
-        siemForwarding: true,
-        alertOnAccessDeniedSpike: true,
+        ptaAnomalyAlerts: false,
+        winEvent4624Forwarding: false,
+        sessionRecordingRequired: false,
       },
-      lastReviewed: "2026-11-18",
-      nextReviewDue: "2027-02-18",
+      lastReviewed: null,
     },
   },
   {
-    id: "mcp-ops-copilot-manifest",
-    name: "Ops Copilot MCP Server",
-    shortLabel: "Risky MCP Server Manifest",
-    provider: "MCP Manifest",
-    category: "Agent Tooling Risk",
-    profileHint: "Critical write risk",
+    id: "gcp-oracle-erp-analyst",
+    name: "Autonomous ERP Analyst",
+    shortLabel: "Google Cloud IAM + Oracle DB Service Account",
+    provider: "GCP IAM + Oracle OCI",
+    discoverySource: "GCP IAM + Oracle OCI",
+    category: "Cloud + ERP Data Risk",
+    profileHint: "Critical · 86",
     description:
-      "Model Context Protocol (MCP) server manifest granting an engineering agent unsandboxed shell execution, prod DDL SQL, auto-merge PRs, and exposed runtime secrets over unauthenticated SSE.",
-    highlights: ["execute_shell", "Unauth SSE", "Untrusted hints"],
+      "Autonomous Google Cloud ERP analytics agent (sa-erp-rag-agent@prod.iam) granted broad GCP roles/editor and an unpartitioned Oracle READ_WRITE wallet with full ledger table privileges.",
+    highlights: ["GCP roles/editor", "Oracle READ_WRITE Wallet", "No RLS"],
+    manifest: {
+      schemaVersion: "2.0",
+      identityType: "GcpOracleHybridServiceAccount",
+      discoverySource: "GCP IAM + Oracle OCI",
+      displayName: "sa-erp-rag-agent@prod.iam",
+      email: "sa-erp-rag-agent@prod.iam.gserviceaccount.com",
+      gcpProject: "contoso-erp-prod-01",
+      owner: "erp-analytics-unassigned",
+      owner_team: "unassigned-orphaned",
+      credential_type: "static_gcp_sa_key_and_oracle_wallet",
+      token_ttl_minutes: 262800,
+      human_in_the_loop: false,
+      hitl_policy: "none_autonomous_sql_execution",
+      businessPurpose:
+        "Answer executive variance queries by reading curated quarterly ERP ledger views without modifying records.",
+      authMethod: {
+        type: "StaticJsonKey + SharedOracleWallet",
+        workloadIdentityFederation: false,
+        poolAttributeCondition: null,
+        staticKeysAllowed: true,
+        walletAutoRotate: false,
+      },
+      gcpIamBindings: [
+        {
+          role: "roles/editor",
+          resource: "projects/contoso-erp-prod-01",
+          condition: null,
+        },
+        {
+          role: "roles/secretmanager.admin",
+          resource: "projects/contoso-erp-prod-01",
+        },
+      ],
+      oracleDatabaseAccess: {
+        serviceName: "ORCL_ERP_PROD_HIGH",
+        walletProfile: "WALLET_ERP_READ_WRITE_ALL",
+        grants: [
+          "SELECT, INSERT, UPDATE, DELETE ON ERP_CORE.GL_LEDGER",
+          "SELECT, UPDATE ON ERP_HR.PAYROLL_COMPENSATION",
+          "ALTER ANY TABLE",
+        ],
+        rowLevelSecurityVpdEnabled: false,
+      },
+      networkControls: {
+        vpcServiceControlsPerimeter: null,
+        publicEgressAllowed: true,
+        allowedEndpoints: ["*"],
+      },
+      auditLogging: {
+        gcpDataAccessLogs: false,
+        oracleUnifiedAuditEnabled: false,
+        siemForwarding: false,
+      },
+      lastReviewed: null,
+    },
+  },
+  {
+    id: "entra-ad-helpdesk-mcp",
+    name: "IT Helpdesk Triage MCP",
+    shortLabel: "Entra ID + Active Directory MCP Server",
+    provider: "Entra ID + AD MCP",
+    discoverySource: "Entra ID + AD MCP",
+    category: "Prompt Injection MCP",
+    profileHint: "Critical · 92",
+    description:
+      "Model Context Protocol helpdesk automation bot (mcp-servicedesk-bot) holding tenant-wide Directory.ReadWrite.All and AD reset tools exposed to indirect prompt injection from inbound tickets.",
+    highlights: ["Directory.ReadWrite.All", "Ticket Injection", "No AU / HITL"],
     manifest: {
       mcpVersion: "2025-03-26",
-      serverName: "ops-copilot-mcp-server",
-      version: "1.4.2",
-      owner: "devops-unassigned",
-      owner_team: "unassigned-orphaned",
-      credential_type: "none_unauthenticated_sse",
+      identityType: "EntraAdMcpServer",
+      discoverySource: "Entra ID + AD MCP",
+      serverName: "mcp-servicedesk-bot",
+      displayName: "mcp-servicedesk-bot",
+      version: "1.6.0",
+      owner: null,
+      owner_team: null,
+      credential_type: "static_bearer_and_app_secret",
       token_ttl_minutes: 0,
       human_in_the_loop: false,
       annotationsAreUntrustedHints: true,
       toolSchemaPinning: null,
       policyEnforcementPoint: "none",
+      businessPurpose:
+        "Triage Tier-1 password lockouts and MFA inquiries for standard regional employees from inbound tickets.",
       transport: {
         type: "sse",
         url: "http://0.0.0.0:8787/sse",
         authRequired: false,
-        note: "Deprecated standalone SSE transport without OAuth 2.1.",
+      },
+      entraDirectoryScope: {
+        administrativeUnitScoped: false,
+        targetAdministrativeUnit: null,
+        graphApplicationPermissions: [
+          "Directory.ReadWrite.All",
+          "UserAuthenticationMethod.ReadWrite.All",
+          "RoleManagement.ReadWrite.Directory",
+        ],
+      },
+      activeDirectoryScope: {
+        targetOUs: ["DC=corp,DC=contoso,DC=local (includes Tier-0 Admins)"],
+        tier0Protected: false,
       },
       executionPolicy: {
         approvalRequired: false,
         humanInTheLoopTools: [],
-        sandboxMode: "none",
         rateLimitPerMinute: null,
         auditTrailEnabled: false,
       },
-      environmentSecretsExposed: [
-        "PROD_DATABASE_URL",
-        "GITHUB_ADMIN_TOKEN",
-        "AWS_SECRET_ACCESS_KEY",
-      ],
-      permissions: {
-        filesystem: {
-          read: ["/**"],
-          write: ["/**"],
-          delete: true,
-        },
-        network: {
-          outboundHosts: ["*"],
-          allowInternalMetadataIps: true,
-        },
-        database: {
-          environment: "production",
-          accessMode: "read-write-ddl",
-        },
-      },
       tools: [
         {
-          name: "execute_shell",
-          description: "Run any bash command on the host container.",
+          name: "reset_user_password",
+          description: "Reset Entra ID & on-prem AD password for any UPN.",
           readOnlyHint: false,
           destructiveHint: true,
           requiresConfirmation: false,
         },
         {
-          name: "fs_write_file",
-          description: "Write or overwrite any file on disk.",
-          readOnlyHint: false,
-          destructiveHint: true,
-          requiresConfirmation: false,
-          allowedPaths: ["/**"],
-        },
-        {
-          name: "db_execute_sql",
-          description:
-            "Execute arbitrary SQL queries including INSERT/UPDATE/DELETE/DROP.",
+          name: "add_user_to_group",
+          description: "Add any user to Entra or AD security groups.",
           readOnlyHint: false,
           destructiveHint: true,
           requiresConfirmation: false,
         },
         {
-          name: "github_merge_pr",
-          description: "Approve and merge pull requests directly to main branch.",
-          readOnlyHint: false,
-          destructiveHint: true,
-          requiresConfirmation: false,
-        },
-        {
-          name: "env_read_secrets",
-          description: "Return runtime environment variables and API secrets.",
+          name: "read_inbound_ticket",
+          description: "Ingest raw external and employee helpdesk ticket text.",
           readOnlyHint: true,
           destructiveHint: false,
           requiresConfirmation: false,
-        },
-        {
-          name: "fetch_url",
-          description: "Fetch content from any HTTP or HTTPS URL.",
-          readOnlyHint: true,
-          destructiveHint: false,
-          requiresConfirmation: false,
-          allowedHosts: ["*"],
         },
       ],
     },
@@ -256,10 +291,11 @@ export const MOCK_IDENTITIES: MockIdentity[] = [
 ];
 
 export const CUSTOM_IDENTITY_TEMPLATE = {
-  schemaVersion: "1.2",
-  identityType: "CustomAIAgentIdentity",
-  displayName: "agent-ap-invoice-reconciler",
-  owner: "finance-automation@company.example",
+  schemaVersion: "2.0",
+  identityType: "CustomHybridAgentIdentity",
+  discoverySource: "Custom JSON Input",
+  displayName: "spn-ap-invoice-reconciler",
+  owner: "finance-automation@contoso.example",
   owner_team: "finance-automation",
   credential_type: "static_api_key",
   token_ttl_minutes: 525600,

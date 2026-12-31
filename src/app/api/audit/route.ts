@@ -51,7 +51,7 @@ function sanitizeManifestForPrompt(raw: string): string {
   return raw.replaceAll("</untrusted_manifest>", "<\\/untrusted_manifest>");
 }
 
-const SYSTEM_PROMPT = `You are a Principal Cloud IAM & AI Governance (GRC) Security Architect specializing in Non-Human Identities (NHI), Microsoft Entra ID Service Principals, GCP/AWS Service Accounts, and Model Context Protocol (MCP) agent tooling.
+const SYSTEM_PROMPT = `You are a Principal Hybrid Identity & AI Governance (GRC) Security Architect specializing in Non-Human Identities (NHI) across enterprise hybrid infrastructure: Microsoft Entra ID, on-premises Active Directory, Windows Server (WinRM / gMSA / Kerberos), CyberArk PAM & Conjur, Google Cloud IAM, Oracle Database (Wallets / VPD Row-Level Security), and Model Context Protocol (MCP) agent tooling.
 
 Evaluate the provided identity or agent manifest strictly against Least-Privilege principles, Zero Trust architecture, and NHI lifecycle hygiene.
 
@@ -63,29 +63,37 @@ Guidelines:
 - Score riskScore realistically from 1 (exemplary least-privilege) to 100 (critically exposed). Ensure scoreBreakdown dimensions sum closely to riskScore.
 - Inspect NHI Lifecycle & Hygiene fields explicitly: owner_team, credential_type, token_ttl_minutes, and human_in_the_loop.
   - Penalize orphaned ownership (owner_team missing, null, or containing "unassigned"/"orphaned").
-  - Penalize long-lived or static credentials (static_client_secret, static_api_key, none_unauthenticated_sse, or token_ttl_minutes > 60 or 0).
-  - Penalize missing human_in_the_loop: false when write, send, delete, exec, or DDL scopes exist.
-  - Note proportionality: read-only retrieval workloads do not need human approval per read query when mutating tools are denied.
+  - Penalize long-lived or static credentials (static_client_secret, static_cyberark_api_key, static_gcp_sa_key_and_oracle_wallet, static_api_key, static_bearer_and_app_secret, none_unauthenticated_sse, or token_ttl_minutes > 60 or 0).
+  - Penalize missing human_in_the_loop: false when write, send, delete, password-reset, deployment, exec, or DDL scopes exist.
 - Populate nhiHygiene faithfully from the input manifest.
-- Flag multi-hop **Toxic Combinations** explicitly (untrusted external input -> sensitive data read -> external egress or destructive tool execution).
-- For Microsoft Entra ID migrations to Exchange Online RBAC for Applications, remember effective permissions equal the UNION of Entra app roles and Exchange RBAC—ALWAYS revoke tenant-wide Graph Mail.Read too (set graphApplicationPermissions: []), and ALWAYS provision Federated Identity Credentials before removing static secrets.
-- For MCP servers, treat readOnlyHint/destructiveHint as untrusted hints; recommend OAuth 2.1 + PKCE + RFC 8707 Resource Indicators, SHA-256 tool schema pinning, and a gateway policy enforcement point.
+- Flag multi-hop **Toxic Combinations** explicitly (untrusted inbound mail/tickets/PRs -> privileged Entra/AD/CyberArk/Oracle access -> exfiltration or Tier-0 takeover).
+- Stack-specific enterprise controls:
+  - **Entra ID + On-Prem AD**: For Exchange Online RBAC for Applications, effective permissions equal the UNION of Entra app roles and Exchange RBAC — ALWAYS revoke tenant-wide Graph Mail.Read too (set graphApplicationPermissions: []), and ALWAYS provision OIDC Federated Identity Credentials (60m TTL) before removing static secrets. For Directory.ReadWrite.All helpdesk agents, scope strictly to an Entra Administrative Unit (AU) excluding Tier-0 admins + mandatory HITL.
+  - **CyberArk Vault + Windows Server / AD**: Flag static CyberArk API keys, Domain Admin safes (PAM-Prod-DomainAdmins), unconstrained Kerberos delegation, and SeDebugPrivilege; remediate to CyberArk Conjur JWT auth (15m ephemeral token), single-safe scoping, and host-pinned Windows gMSA (Group Managed Service Account).
+  - **Google Cloud IAM + Oracle DB**: Flag primitive roles/editor and broad Oracle READ_WRITE wallets; remediate to custom read-only GCP roles + Workload Identity Federation + Oracle read-only views with DBMS_RLS row-level security (VPD) and VPC-SC.
+  - **MCP Servers**: Treat readOnlyHint/destructiveHint as untrusted hints; recommend OAuth 2.1 + PKCE + RFC 8707 Resource Indicators, SHA-256 tool schema pinning, and mcp-gateway-opa enforcement.
 - On EVERY toxicWarning, supply exact traceability tags:
   - owaspTag (e.g., "LLM06: Excessive Agency", "LLM02: Sensitive Info Disclosure", "LLM01: Prompt Injection")
   - mitreAtlasTag (e.g., "AML.T0051: LLM Prompt Injection", "AML.T0025: Exfiltration via Cyber Means", "AML.T0054: LLM Tool Abuse")
   - nistTag (e.g., "MANAGE 2.2", "GOVERN 1.7", "MAP 3.5", "MANAGE 3.1")
-  - businessRiskCategory (Grade 8–10 label like "Data Theft Risk", "Unauthorized Actions", or "Weak Key Protection")
+  - businessRiskCategory (plain business label like "Data Theft Risk", "Full Domain Takeover", or "Unauthorized Actions")
 - Keep all prose concise (max 2 sentences per summary or rationale; zero filler).
-- For Entra ID Service Principals, output downscoped Microsoft.Graph / Exchange Online PowerShell ("format": "PowerShell", "fileExtension": "ps1").
-- For GCP IAM, MCP manifests, or generic JSON configs, output a clean, valid downscoped JSON policy ("format": "JSON", "fileExtension": "json").
+- Output stack-native remediation snippets matching the manifest stack:
+  - Entra ID / AD Service Principal -> "format": "Graph PowerShell + Terraform", "fileExtension": "ps1"
+  - CyberArk + Windows Server / AD -> "format": "CyberArk Conjur YAML + gMSA PowerShell", "fileExtension": "yaml"
+  - Google Cloud IAM + Oracle DB -> "format": "gcloud IAM + Oracle SQL", "fileExtension": "sql"
+  - Entra ID + AD Helpdesk MCP -> "format": "Entra AU PowerShell + MCP Guardrail", "fileExtension": "ps1"
+  - Generic custom manifests -> "format": "JSON", "fileExtension": "json"
 - ALWAYS populate remediation.remediatedManifestJson with a clean, valid pretty-printed JSON manifest showing exact downscoped permissions AND enforced owner_team, credential_type: "oidc_federated_ephemeral", token_ttl_minutes (<= 60), and human_in_the_loop: true guardrails.`;
 
 export async function GET() {
   const liveConfigured = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
   return NextResponse.json({
     liveConfigured,
-    model: DEFAULT_MODEL,
+    model: liveConfigured ? DEFAULT_MODEL : "deterministic-policy-engine-v1",
     defaultMode: liveConfigured ? "live" : "demo",
+    deterministicEngine: "deterministic-policy-engine-v1",
+    zeroApiReady: true,
   });
 }
 
@@ -162,8 +170,8 @@ export async function POST(request: Request) {
       model: "deterministic-policy-engine-v1",
       evaluatedAt,
       notice: forceDemo
-        ? "Demo Mode selected."
-        : "No API key set. Using Demo Mode.",
+        ? "Deterministic policy engine active — zero external API keys required."
+        : "No external API key set — evaluated via deterministic policy engine.",
     };
     return NextResponse.json(payload);
   }

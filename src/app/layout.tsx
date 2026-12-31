@@ -32,13 +32,48 @@ const geistMono = Geist_Mono({
   weight: ["400", "500", "600", "700"],
 });
 
+const SITE_URL = "https://glassbox.iambrucedavis.com";
+const VERCEL_DEPLOYMENT_URL = "https://glassbox-nhi.vercel.app";
+const AUTHOR_URL = "https://iambrucedavis.com";
+const GITHUB_PROFILE_URL = "https://github.com/iambrucedavis";
+
 export const metadata: Metadata = {
-  title: "SENTINEL // NHI Manual — AI Agent Permission Auditor",
+  metadataBase: new URL(SITE_URL),
+  title: "GLASSBOX // AI Agent & Machine Access Auditor",
   description:
-    "Nordic technical assembly guide for auditing Non-Human Identities, Entra ID Service Principals, RAG service accounts, and MCP server manifests against Least-Privilege, OWASP LLM Top 10, NIST AI RMF, ISO 42001, and SOC 2.",
+    "Inspect what your AI agents can really touch across Entra ID, Active Directory, CyberArk, GCP, and Oracle—and lock down over-privileged keys in seconds with a zero-API deterministic policy engine.",
+  applicationName: "GLASSBOX",
+  authors: [{ name: "Bruce Eric Davis", url: AUTHOR_URL }],
+  creator: "Bruce Eric Davis",
+  publisher: "Bruce Eric Davis",
+  alternates: {
+    canonical: SITE_URL,
+  },
+  openGraph: {
+    title: "GLASSBOX // AI Agent & Machine Access Auditor",
+    description:
+      "Inspect what your AI agents can really touch across Entra ID, Active Directory, CyberArk, GCP, and Oracle—with live 3D X-RAY topology, 140ms Kill Switch, and zero-API deterministic auditing.",
+    url: SITE_URL,
+    siteName: "GLASSBOX",
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GLASSBOX // AI Agent & Machine Access Auditor",
+    description:
+      "GLASSBOX — AI Agent & Machine Access Auditor with live 3D X-RAY topology, 140ms Kill Switch, and zero-API deterministic auditing.",
+  },
+  other: {
+    "deployment:vercel": VERCEL_DEPLOYMENT_URL,
+    "author:portfolio": AUTHOR_URL,
+    "author:github": GITHUB_PROFILE_URL,
+  },
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   colorScheme: "light dark",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F5F5F7" },
@@ -49,7 +84,7 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (function() {
   try {
-    var saved = localStorage.getItem('sentinel-theme');
+    var saved = localStorage.getItem('glassbox-theme') || localStorage.getItem('sentinel-theme');
     if (saved === 'dark') {
       document.documentElement.classList.add('titanium-dark');
       document.documentElement.style.colorScheme = 'dark';
@@ -70,12 +105,12 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${spaceGrotesk.variable} ${dmSans.variable} ${atkinson.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${spaceGrotesk.variable} ${dmSans.variable} ${atkinson.variable} ${geistMono.variable} h-full overflow-x-clip antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full bg-[var(--canvas)] text-[var(--ink)] font-body flex flex-col transition-colors duration-200">
+      <body className="min-h-full overflow-x-clip bg-[var(--canvas)] text-[var(--ink)] font-body flex flex-col transition-colors duration-200">
         {children}
       </body>
     </html>

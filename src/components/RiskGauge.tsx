@@ -1,12 +1,112 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { RiskLevel } from "@/lib/audit-schema";
 import {
   POSTURE_SCORE_DURATION_MS,
   easeMechanicalSpring,
   prefersReducedMotion,
 } from "@/lib/motion";
+
+/**
+ * Smoothly interpolates numeric posture score over ~450ms using the
+ * mechanical spring curve cubic-bezier(0.22, 1, 0.36, 1).
+ * Kept localized inside RiskGauge / PostureScoreReadout so 60fps frames
+ * never trigger full-dashboard React re-renders.
+ */
+function useAnimatedPostureScore(
+  target: number,
+  durationMs = POSTURE_SCORE_DURATION_MS
+): number {
+  const [display, setDisplay] = useState<number>(target);
+  const currentRef = useRef<number>(target);
+
+  useEffect(() => {
+    const startVal = currentRef.current;
+    if (Math.abs(target - startVal) < 0.01) return;
+
+    if (prefersReducedMotion()) {
+      const id = requestAnimationFrame(() => {
+        currentRef.current = target;
+        setDisplay(target);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+
+    let rafId = 0;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const rawT = Math.min(1, Math.max(0, (now - startTime) / durationMs));
+      const nextVal = startVal + (target - startVal) * easeMechanicalSpring(rawT);
+      currentRef.current = nextVal;
+      setDisplay(nextVal);
+      if (rawT < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        currentRef.current = target;
+        setDisplay(target);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, durationMs]);
+
+  return display;
+}
+
+interface PostureScoreReadoutProps {
+  score: number;
+  level: RiskLevel;
+  lockedSafe: boolean;
+}
+
+/**
+ * Localized animated posture gauge + numeric readout subcomponent.
+ * Isolates high-frequency requestAnimationFrame score interpolation away from AuditorDashboard.
+ */
+export const PostureScoreReadout = memo(function PostureScoreReadout({
+  score,
+  level,
+  lockedSafe,
+}: PostureScoreReadoutProps) {
+  const animatedScore = useAnimatedPostureScore(score, POSTURE_SCORE_DURATION_MS);
+  const animatedScoreDisplay = Math.max(
+    1,
+    Math.min(100, Math.round(animatedScore))
+  );
+  const animatedScoreTone = postureScoreColor(animatedScore);
+
+  return (
+    <>
+      <RiskGauge score={score} animatedScore={animatedScore} level={level} />
+      <div>
+        <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-secondary)]">
+          <span
+            aria-hidden="true"
+            className="mechanical-spring h-1.5 w-1.5 rounded-full transition-colors duration-[220ms]"
+            style={{ backgroundColor: animatedScoreTone }}
+          />
+          <span>{lockedSafe ? "SAFETY SCORE" : "RISK SCORE"}</span>
+        </div>
+        <div className="flex items-baseline gap-1">
+          <span
+            className="font-heading text-3xl font-bold tabular-nums"
+            style={{
+              color: lockedSafe ? "var(--signal-green)" : undefined,
+            }}
+          >
+            {lockedSafe ? 94 : animatedScoreDisplay}
+          </span>
+          <span className="font-mono text-xs text-[var(--ink-secondary)]">
+            / 100
+          </span>
+        </div>
+      </div>
+    </>
+  );
+});
 
 interface RiskGaugeProps {
   score: number;

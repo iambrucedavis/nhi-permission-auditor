@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   LOCKDOWN_CHOREOGRAPHY_MS,
   easeMechanicalSpring,
   resolveChoreographyStartTime,
 } from "@/lib/motion";
+import {
+  createVisibilityAwareLoop,
+  disposeThreeResources,
+} from "@/lib/webgl-utils";
+import {
+  GlassboxViewportOverlay,
+  StageOrbitXRayControls,
+  XRayTelemetryChip,
+} from "./AssemblyFigures";
 
 export interface SafetyDimensionItem {
   label: string;
@@ -22,6 +31,10 @@ interface SafetyDimensions3DProps {
   ];
   /** Shared monotonic transition epoch synchronizing lockdown choreography across FIG 1/2/3 */
   transitionEpoch?: number;
+  /** Internal token TTL string revealed in CAD X-RAY mode */
+  ttlTelemetry?: string;
+  /** Internal privilege path summary revealed in CAD X-RAY mode */
+  privilegePathTelemetry?: string;
   lockdownSimulated: boolean;
   isDark: boolean;
 }
@@ -59,6 +72,10 @@ interface SceneHandles {
   fromHaloScale: number;
   toHaloScale: number;
   effectiveSafe: boolean;
+  xrayGroup: THREE.Group;
+  xraySpineMat: THREE.LineBasicMaterial;
+  xrayRodMeshes: THREE.Mesh[];
+  xrayRodMats: THREE.MeshBasicMaterial[];
 }
 
 // Quadrant spacing tuned to match FIG 1 framing and avoid callout overlap
@@ -94,6 +111,7 @@ function syncSceneVisuals(
   dimensions: SafetyDimensions3DProps["dimensions"],
   lockdownSimulated: boolean,
   isDark: boolean,
+  xrayMode: boolean,
   snapHeights = false,
   transitionEpoch?: number
 ) {
@@ -103,35 +121,45 @@ function syncSceneVisuals(
   const bodyHex = isDark ? 0x222227 : 0xffffff;
   const plinthHex = isDark ? 0x18181d : 0xf4f1eb;
   const edgeHex = isDark ? 0xe5e5ea : 0x18181b;
+  const xrayEdgeHex = isDark ? 0x38bdf8 : 0x0284c7;
   const gridHex = isDark ? 0x3a3a44 : 0x9b998f;
 
   const allSafe =
     lockdownSimulated || dimensions.every((d) => d.riskScore < 35);
+  const shellOpacity = isDark ? 0.14 : 0.12;
 
-  h.plinthMat.color.setHex(plinthHex);
+  h.xrayGroup.visible = xrayMode;
+  h.xraySpineMat.color.setHex(xrayEdgeHex);
+
+  h.plinthMat.color.setHex(xrayMode ? xrayEdgeHex : plinthHex);
   h.plinthMat.metalness = isDark ? 0.45 : 0.08;
   h.plinthMat.roughness = isDark ? 0.34 : 0.55;
-  h.plinthEdgeMat.color.setHex(edgeHex);
-  h.plinthEdgeMat.opacity = isDark ? 0.42 : 0.34;
-  h.floorGridMat.color.setHex(gridHex);
-  h.floorGridMat.opacity = isDark ? 0.24 : 0.2;
-  h.gridMat.color.setHex(gridHex);
-  h.gridMat.opacity = isDark ? 0.34 : 0.3;
+  h.plinthMat.transparent = true;
+  h.plinthMat.opacity = xrayMode ? shellOpacity : 1;
+  h.plinthMat.depthWrite = !xrayMode;
+  h.plinthEdgeMat.color.setHex(xrayMode ? xrayEdgeHex : edgeHex);
+  h.plinthEdgeMat.opacity = xrayMode ? 0.92 : isDark ? 0.42 : 0.34;
+  h.floorGridMat.color.setHex(xrayMode ? xrayEdgeHex : gridHex);
+  h.floorGridMat.opacity = xrayMode ? (isDark ? 0.34 : 0.28) : isDark ? 0.24 : 0.2;
+  h.gridMat.color.setHex(xrayMode ? xrayEdgeHex : gridHex);
+  h.gridMat.opacity = xrayMode ? 0.65 : isDark ? 0.34 : 0.3;
 
   const coreAccent = allSafe ? greenHex : redHex;
   h.coreMat.color.setHex(coreAccent);
   h.coreMat.emissive.setHex(coreAccent);
   h.coreMat.emissiveIntensity = isDark ? 0.45 : 0.16;
-  h.coreEdgeMat.color.setHex(isDark ? coreAccent : edgeHex);
+  h.coreMat.opacity = xrayMode ? 0.28 : 0.9;
+  h.coreMat.depthWrite = !xrayMode;
+  h.coreEdgeMat.color.setHex(xrayMode ? coreAccent : isDark ? coreAccent : edgeHex);
   h.coreAxisMat.color.setHex(coreAccent);
-  h.coreAxisMat.opacity = allSafe ? 0.6 : 0.42;
+  h.coreAxisMat.opacity = xrayMode ? 0.9 : allSafe ? 0.6 : 0.42;
   h.haloMat.color.setHex(coreAccent);
   h.haloMat.opacity = allSafe ? 0.85 : 0.58;
   h.outerTrackMat.color.setHex(coreAccent);
   h.outerTrackMat.opacity = isDark ? 0.36 : 0.28;
 
-  h.beamMat.color.setHex(allSafe ? greenHex : isDark ? 0x71717a : 0x6e6e73);
-  h.beamMat.opacity = allSafe ? 0.72 : 0.4;
+  h.beamMat.color.setHex(allSafe ? greenHex : xrayMode ? xrayEdgeHex : isDark ? 0x71717a : 0x6e6e73);
+  h.beamMat.opacity = xrayMode ? 0.78 : allSafe ? 0.72 : 0.4;
   h.effectiveSafe = allSafe;
 
   const nextHaloScale = allSafe ? 0.78 : 1.04;
@@ -162,17 +190,26 @@ function syncSceneVisuals(
     const toneHex =
       tone === "safe" ? greenHex : tone === "amber" ? amberHex : redHex;
 
-    p.bodyMat.color.setHex(bodyHex);
+    p.bodyMat.color.setHex(xrayMode ? toneHex : bodyHex);
     p.bodyMat.metalness = isDark ? 0.42 : 0.06;
     p.bodyMat.roughness = isDark ? 0.34 : 0.44;
+    p.bodyMat.transparent = true;
+    p.bodyMat.opacity = xrayMode ? shellOpacity : 1;
+    p.bodyMat.depthWrite = !xrayMode;
     p.edgeMat.color.setHex(toneHex);
-    p.edgeMat.opacity = tone === "safe" ? 0.85 : 0.95;
+    p.edgeMat.opacity = xrayMode ? 1 : tone === "safe" ? 0.85 : 0.95;
     p.capMat.color.setHex(toneHex);
     p.capMat.emissive.setHex(toneHex);
+    p.capMat.transparent = xrayMode;
+    p.capMat.opacity = xrayMode ? 0.42 : 1;
     p.baseCapEmissive = isDark ? 0.48 : 0.18;
     p.capMat.emissiveIntensity = p.baseCapEmissive;
-    p.cageMat.color.setHex(tone === "safe" ? greenHex : edgeHex);
-    p.cageMat.opacity = tone === "safe" ? 0.36 : 0.24;
+    p.cageMat.color.setHex(xrayMode ? xrayEdgeHex : tone === "safe" ? greenHex : edgeHex);
+    p.cageMat.opacity = xrayMode ? 0.62 : tone === "safe" ? 0.36 : 0.24;
+
+    if (h.xrayRodMats[idx]) {
+      h.xrayRodMats[idx].color.setHex(toneHex);
+    }
   });
 
   if (snapHeights) {
@@ -195,17 +232,22 @@ function syncSceneVisuals(
  * drag-to-orbit camera, synchronized mechanical spring pillar choreography,
  * and depth-sorted Geist Mono callout tags.
  */
-export function SafetyDimensions3D({
+export const SafetyDimensions3D = memo(function SafetyDimensions3D({
   dimensions,
   transitionEpoch,
+  ttlTelemetry,
+  privilegePathTelemetry,
   lockdownSimulated,
   isDark,
 }: SafetyDimensions3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const leaderRefs = useRef<(SVGLineElement | null)[]>([]);
+  const anchorDotRefs = useRef<(SVGCircleElement | null)[]>([]);
   const handlesRef = useRef<SceneHandles | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [xrayMode, setXrayMode] = useState(false);
 
   const orbitRef = useRef({
     theta: DEFAULT_THETA,
@@ -224,6 +266,7 @@ export function SafetyDimensions3D({
     transitionEpoch,
     lockdownSimulated,
     isDark,
+    xrayMode,
   });
   useEffect(() => {
     latestPropsRef.current = {
@@ -231,10 +274,11 @@ export function SafetyDimensions3D({
       transitionEpoch,
       lockdownSimulated,
       isDark,
+      xrayMode,
     };
-  }, [dimensions, transitionEpoch, lockdownSimulated, isDark]);
+  }, [dimensions, transitionEpoch, lockdownSimulated, isDark, xrayMode]);
 
-  // Apply live theme, risk scores, and synchronized locked-down transitions without recreating WebGL
+  // Apply live theme, X-RAY wireframe, risk scores, and synchronized locked-down transitions
   useEffect(() => {
     const h = handlesRef.current;
     if (!h) return;
@@ -243,10 +287,11 @@ export function SafetyDimensions3D({
       dimensions,
       lockdownSimulated,
       isDark,
+      xrayMode,
       false,
       transitionEpoch
     );
-  }, [dimensions, transitionEpoch, lockdownSimulated, isDark]);
+  }, [dimensions, transitionEpoch, lockdownSimulated, isDark, xrayMode]);
 
   // Initialize Three.js WebGL scene once on mount
   useEffect(() => {
@@ -544,6 +589,46 @@ export function SafetyDimensions3D({
       };
     });
 
+    // X-RAY Architectural CAD Internal Privilege Conduit Rods & Plinth Core Paths
+    const xrayGroup = new THREE.Group();
+    xrayGroup.visible = false;
+    const xrayRodGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 10);
+    const xrayRodMeshes: THREE.Mesh[] = [];
+    const xrayRodMats: THREE.MeshBasicMaterial[] = [];
+    const xraySpineVerts: number[] = [
+      // Vertical TTL axis from floor datum to crown through central octahedron
+      0, FLOOR_Y, 0, 0, crownY, 0,
+    ];
+    PILLAR_COORDS.forEach(([x, z]) => {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xd93829,
+        transparent: true,
+        opacity: 0.78,
+      });
+      const rMesh = new THREE.Mesh(xrayRodGeo, rMat);
+      rMesh.position.set(x, PLINTH_TOP_Y + 0.5, z);
+      xrayGroup.add(rMesh);
+      xrayRodMeshes.push(rMesh);
+      xrayRodMats.push(rMat);
+      disposables.push(rMat);
+      // Internal sub-plinth privilege bus connecting each pillar core to central axis
+      xraySpineVerts.push(0, 0, 0, x, 0, z);
+      xraySpineVerts.push(x, FLOOR_Y, z, x, crownY, z);
+    });
+    const xraySpineGeo = new THREE.BufferGeometry();
+    xraySpineGeo.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(xraySpineVerts, 3)
+    );
+    const xraySpineMat = new THREE.LineBasicMaterial({
+      color: 0x0369a1,
+      transparent: true,
+      opacity: 0.76,
+    });
+    xrayGroup.add(new THREE.LineSegments(xraySpineGeo, xraySpineMat));
+    scene.add(xrayGroup);
+    disposables.push(xrayRodGeo, xraySpineGeo, xraySpineMat);
+
     const handles: SceneHandles = {
       plinthMat,
       plinthEdgeMat,
@@ -563,43 +648,57 @@ export function SafetyDimensions3D({
       fromHaloScale: 1.04,
       toHaloScale: 1.04,
       effectiveSafe: false,
+      xrayGroup,
+      xraySpineMat,
+      xrayRodMeshes,
+      xrayRodMats,
     };
     handlesRef.current = handles;
 
     // Hydrate initial colors & heights via shared helper
     {
-      const { dimensions: d0, lockdownSimulated: l0, isDark: dark0 } =
-        latestPropsRef.current;
-      syncSceneVisuals(handles, d0, l0, dark0, true);
+      const {
+        dimensions: d0,
+        lockdownSimulated: l0,
+        isDark: dark0,
+        xrayMode: x0,
+      } = latestPropsRef.current;
+      syncSceneVisuals(handles, d0, l0, dark0, x0, true);
     }
 
-    // ResizeObserver for crisp responsive sizing across desktop, tablet, and mobile
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost, false);
+
     let width = Math.max(container.clientWidth, 240);
     let height = Math.max(container.clientHeight, 240);
-    const updateSize = () => {
+    const applySize = () => {
       width = Math.max(container.clientWidth, 1);
       height = Math.max(container.clientHeight, 1);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
-      orbitRef.current.radius = width < 420 ? 10.2 : width < 640 ? 8.8 : 7.7;
+      orbitRef.current.radius = width < 420 ? 10.4 : width < 640 ? 8.8 : 7.7;
     };
-    updateSize();
-
-    const resizeObserver = new ResizeObserver(updateSize);
-    resizeObserver.observe(container);
+    applySize();
 
     const projVec = new THREE.Vector3();
-    let rafId = 0;
-    let lastTime = performance.now();
     let elapsed = 0;
 
-    const projected: { idx: number; x: number; y: number; z: number }[] = [];
+    // Pre-allocated scratch buffers (zero per-frame Map/object churn)
+    const anchorX = new Float32Array(4);
+    const anchorY = new Float32Array(4);
+    const halfWArr = new Float32Array(4);
+    const projected: { idx: number; x: number; y: number; z: number }[] = [
+      { idx: 0, x: 0, y: 0, z: 0 },
+      { idx: 1, x: 0, y: 0, z: 0 },
+      { idx: 2, x: 0, y: 0, z: 0 },
+      { idx: 3, x: 0, y: 0, z: 0 },
+    ];
 
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
-      lastTime = now;
+    const renderFrame = (now: number, dt: number) => {
       const orb = orbitRef.current;
 
       if (!reduceMotion) {
@@ -663,70 +762,109 @@ export function SafetyDimensions3D({
         p.bodyMesh.position.set(x, PLINTH_TOP_Y + heightVal / 2, z);
         p.capMesh.position.set(x, PLINTH_TOP_Y + heightVal + 0.045, z);
         p.capMat.emissiveIntensity = p.baseCapEmissive + lockPulse;
+        if (h?.xrayRodMeshes[idx]) {
+          h.xrayRodMeshes[idx].scale.y = heightVal;
+          h.xrayRodMeshes[idx].position.set(x, PLINTH_TOP_Y + heightVal / 2, z);
+        }
       });
 
       renderer.render(scene, camera);
 
-      // Project pillar top anchors to 2D pills with depth sorting & overlap separation
-      projected.length = 0;
-      pillars.forEach((p, idx) => {
+      // Project pillar top anchors to 2D pills & SVG CAD leader lines with depth sorting & overlap separation
+      for (let idx = 0; idx < pillars.length; idx++) {
+        const p = pillars[idx];
         const [x, z] = PILLAR_COORDS[idx];
         projVec
-          .set(x, PLINTH_TOP_Y + Math.max(p.currentHeight, 0.85) + 0.36, z)
+          .set(x, PLINTH_TOP_Y + p.currentHeight + 0.05, z)
           .project(camera);
-        projected.push({
-          idx,
-          x: (projVec.x * 0.5 + 0.5) * width,
-          y: (-projVec.y * 0.5 + 0.5) * height,
-          z: projVec.z,
-        });
-      });
+        anchorX[idx] = (projVec.x * 0.5 + 0.5) * width;
+        anchorY[idx] = (-projVec.y * 0.5 + 0.5) * height;
 
-      // Keep labels strictly inside container edges using measured widths & clear top-right orbit pill
-      const fallbackHalf = width < 420 ? 78 : 74;
-      const halfWidths = new Map<number, number>();
-      projected.forEach((pt) => {
+        projVec
+          .set(x, PLINTH_TOP_Y + Math.max(p.currentHeight, 0.85) + 0.4, z)
+          .project(camera);
+        const slot = projected[idx];
+        slot.idx = idx;
+        slot.x = (projVec.x * 0.5 + 0.5) * width;
+        slot.y = (-projVec.y * 0.5 + 0.5) * height;
+        slot.z = projVec.z;
+      }
+
+      // Keep labels strictly inside container edges using exact measured widths & clear top-right orbit pill
+      const fallbackHalf = width < 420 ? 74 : 74;
+      for (let i = 0; i < projected.length; i++) {
+        const pt = projected[i];
         const el = labelRefs.current[pt.idx];
-        const halfW = el && el.offsetWidth > 0 ? el.offsetWidth / 2 + 8 : fallbackHalf;
+        const measuredW = el
+          ? Math.max(el.offsetWidth, Math.ceil(el.getBoundingClientRect().width))
+          : 0;
+        const halfW = measuredW > 0 ? measuredW / 2 + 10 : fallbackHalf;
         const clampedHalf = Math.min(halfW, width / 2 - 4);
-        halfWidths.set(pt.idx, clampedHalf);
+        halfWArr[pt.idx] = clampedHalf;
         pt.x = Math.max(clampedHalf, Math.min(width - clampedHalf, pt.x));
-        const underOrbitPill = pt.x + clampedHalf > width - 126;
-        const minTopY = underOrbitPill ? 64 : 40;
-        pt.y = Math.max(minTopY, Math.min(height - 14, pt.y));
-      });
+        const underOrbitPill = pt.x + clampedHalf > width - 196;
+        const minTopY = underOrbitPill ? 66 : 46;
+        pt.y = Math.max(minTopY, Math.min(height - 30, pt.y));
+      }
 
       // Monotonic downward push-apart pass so pills never overlap at any orbit angle
       projected.sort((a, b) => a.y - b.y);
       const minDy = 26;
       for (let i = 0; i < projected.length; i++) {
         const a = projected[i];
-        const aHalf = halfWidths.get(a.idx) ?? fallbackHalf;
+        const aHalf = halfWArr[a.idx] || fallbackHalf;
         for (let j = i + 1; j < projected.length; j++) {
           const b = projected[j];
-          const bHalf = halfWidths.get(b.idx) ?? fallbackHalf;
+          const bHalf = halfWArr[b.idx] || fallbackHalf;
           if (Math.abs(a.x - b.x) < aHalf + bHalf && b.y - a.y < minDy) {
-            b.y = Math.min(height - 10, a.y + minDy);
+            b.y = Math.min(height - 28, a.y + minDy);
           }
         }
       }
 
-      projected.forEach((pt) => {
+      for (let i = 0; i < projected.length; i++) {
+        const pt = projected[i];
         const el = labelRefs.current[pt.idx];
-        if (!el) return;
+        if (!el) continue;
         el.style.transform = `translate(-50%, -100%) translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
         el.style.zIndex = String(Math.round((1 - pt.z) * 100));
-      });
+
+        const ax = anchorX[pt.idx];
+        const ay = anchorY[pt.idx];
+        const lineEl = leaderRefs.current[pt.idx];
+        if (lineEl) {
+          lineEl.setAttribute("x1", ax.toFixed(1));
+          lineEl.setAttribute("y1", ay.toFixed(1));
+          lineEl.setAttribute("x2", pt.x.toFixed(1));
+          lineEl.setAttribute("y2", pt.y.toFixed(1));
+        }
+        const dotEl = anchorDotRefs.current[pt.idx];
+        if (dotEl) {
+          dotEl.setAttribute("cx", ax.toFixed(1));
+          dotEl.setAttribute("cy", ay.toFixed(1));
+        }
+      }
     };
 
-    rafId = requestAnimationFrame(animate);
+    const resizeObserver = new ResizeObserver(() => {
+      applySize();
+      renderFrame(performance.now(), 0);
+    });
+    resizeObserver.observe(container);
+
+    renderFrame(performance.now(), 0);
+    const loop = createVisibilityAwareLoop(container, renderFrame);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      loop.dispose();
       resizeObserver.disconnect();
       motionQuery.removeEventListener("change", onMotionChange);
-      disposables.forEach((d) => d.dispose());
-      renderer.dispose();
+      renderer.domElement.removeEventListener(
+        "webglcontextlost",
+        onContextLost,
+        false
+      );
+      disposeThreeResources(scene, renderer, disposables);
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -775,7 +913,7 @@ export function SafetyDimensions3D({
 
   if (webglFailed) {
     return (
-      <div className="floating-plinth flex h-[280px] w-full items-center justify-center bg-[var(--surface-birch)] p-4 text-center font-mono text-xs text-[var(--ink-secondary)]">
+      <div className="floating-plinth flex h-[340px] min-h-[340px] w-full items-center justify-center bg-[var(--surface-birch)] p-4 text-center font-mono text-xs text-[var(--ink-secondary)]">
         3D view unavailable · Review safety dimension bars below
       </div>
     );
@@ -783,7 +921,8 @@ export function SafetyDimensions3D({
 
   return (
     <div
-      className="floating-plinth relative h-[290px] w-full cursor-grab bg-[var(--surface-birch)] select-none active:cursor-grabbing sm:h-[310px]"
+      data-xray={xrayMode ? "true" : "false"}
+      className="floating-plinth glassbox-chamber-viewport relative h-[340px] min-h-[340px] w-full cursor-grab bg-[var(--surface-birch)] select-none active:cursor-grabbing"
       style={{ touchAction: "none" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -804,8 +943,34 @@ export function SafetyDimensions3D({
         className="absolute inset-0 overflow-hidden rounded-[17px]"
       />
 
+      {/* Architectural CAD Callout Leader Lines (Optical Blueprint Cyan in X-RAY mode) */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[10] h-full w-full overflow-hidden rounded-[17px]"
+      >
+        {dimensions.map((dim, idx) => (
+          <g key={`pillar-leader-${dim.label}-${idx}`}>
+            <line
+              ref={(el) => {
+                leaderRefs.current[idx] = el;
+              }}
+              stroke={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+              strokeWidth={xrayMode ? 1.25 : 0.9}
+              strokeDasharray={xrayMode ? "3 2" : "2 2"}
+            />
+            <circle
+              ref={(el) => {
+                anchorDotRefs.current[idx] = el;
+              }}
+              r={xrayMode ? 2.3 : 1.8}
+              fill={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+            />
+          </g>
+        ))}
+      </svg>
+
       {/* Projected Depth-Sorted Architectural Callouts (11px Geist Mono, 4px radius) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[17px]">
         {dimensions.map((dim, idx) => {
           const tone = getTone(dim.riskScore, lockdownSimulated);
           const badgeText =
@@ -833,12 +998,13 @@ export function SafetyDimensions3D({
               ref={(el) => {
                 labelRefs.current[idx] = el;
               }}
-              className="arch-callout absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap font-medium will-change-transform"
+              className="arch-callout absolute top-0 left-0 flex max-w-[148px] items-center gap-1.5 whitespace-nowrap font-medium will-change-transform sm:max-w-none"
               style={{
                 backgroundColor: "var(--surface)",
                 color: "var(--ink)",
-                borderColor:
-                  tone === "exposed"
+                borderColor: xrayMode
+                  ? "var(--xray-border-active)"
+                  : tone === "exposed"
                     ? "var(--signal-red-border)"
                     : tone === "amber"
                       ? "var(--signal-amber-border)"
@@ -849,9 +1015,9 @@ export function SafetyDimensions3D({
                 className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
                 style={{ backgroundColor: dotColor }}
               />
-              <span>{dim.label}</span>
+              <span className="truncate">{dim.label}</span>
               <span
-                className="text-[10px] font-bold"
+                className="shrink-0 text-[10px] font-bold"
                 style={{ color: statusTextColor }}
               >
                 {badgeText}
@@ -861,22 +1027,33 @@ export function SafetyDimensions3D({
         })}
       </div>
 
-      {/* Frosted-Glass Corner Overlay Control (backdrop-blur-md + WCAG AA contrast) */}
-      <div
-        data-active={isDragging ? "true" : "false"}
-        className="frosted-control-pill pointer-events-none absolute top-2.5 right-2.5 z-[150] inline-flex items-center gap-1.5 backdrop-blur-md"
-      >
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 rounded-full"
-          style={{
-            backgroundColor: isDragging
-              ? "var(--signal-green)"
-              : "var(--ink-secondary)",
-          }}
+      {/* Architectural CAD + Crosshairs & Blueprint Coordinate Stamps */}
+      <GlassboxViewportOverlay
+        figureStamp="FIG 04 · CORE"
+        scaleStamp="CAD-VIEW // 1:1"
+        xrayMode={xrayMode}
+      />
+
+      {/* Sleek X-RAY CAD Wireframe Toggle + DRAG TO ORBIT Control Cluster */}
+      <StageOrbitXRayControls
+        xrayMode={xrayMode}
+        onToggleXRay={() => setXrayMode((v) => !v)}
+        isDragging={isDragging}
+        figureLabel="FIG 4 Containment Core 3D"
+      />
+
+      {xrayMode && (
+        <XRayTelemetryChip
+          ttlText={ttlTelemetry || (lockdownSimulated ? "TTL 60m OIDC" : "TTL STATIC")}
+          pathText={
+            privilegePathTelemetry ||
+            (lockdownSimulated
+              ? "4/4 AXES AT CROWN LIMIT"
+              : "INTERNAL PRIVILEGE CORES EXPOSED")
+          }
+          isSafe={lockdownSimulated || dimensions.every((d) => d.riskScore < 35)}
         />
-        <span>DRAG TO ORBIT</span>
-      </div>
+      )}
     </div>
   );
-}
+});

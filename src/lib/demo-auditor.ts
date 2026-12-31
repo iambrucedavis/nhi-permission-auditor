@@ -8,14 +8,14 @@ import type {
 } from "./audit-schema";
 
 const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
-  "entra-mail-webhook-sp": {
+  "entra-fin-copilot-sp": {
     identitySummary:
-      "Tenant-wide Microsoft Entra ID Service Principal with full mailbox read/write/send access, broad file and directory permissions, a 730-day static secret, orphaned ownership, and an unverified external webhook relay.",
+      "Hybrid Microsoft Entra ID Service Principal (spn-fin-copilot-prod) synced with on-prem AD finance groups, holding tenant-wide Mail.ReadWrite, Mail.Send, Files.ReadWrite.All, a 24-month static client secret, orphaned ownership, and an unverified external webhook.",
     riskScore: 89,
     riskLevel: "Critical",
     leastPrivilegeVerdict: "Critically Exposed",
     blastRadiusSummary:
-      "If compromised or steered via indirect prompt injection inside an incoming email, this identity can read every mailbox and SharePoint file in the tenant, impersonate users via Mail.Send, and exfiltrate messages straight to an external webhook.",
+      "An indirect prompt injection in an inbound vendor email or stolen 24-month secret lets spn-fin-copilot-prod read executive mailboxes, alter SharePoint finance files, and exfiltrate messages via an unverified external webhook.",
     nhiHygiene: {
       ownerTeam: null,
       isOrphaned: true,
@@ -23,7 +23,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
       tokenTtlMinutes: 1051200,
       humanInTheLoop: false,
       hygieneSummary:
-        "Orphaned service principal (owner_team: null) holding two 730-day static client secrets (1,051,200 min TTL) with human_in_the_loop disabled on write/send scopes.",
+        "Orphaned hybrid service principal (owner_team: null) using two 24-month static client secrets (1,051,200m TTL) with human_in_the_loop disabled on mail/file write scopes.",
     },
     scoreBreakdown: [
       {
@@ -31,44 +31,45 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         score: 24,
         maxScore: 25,
         rationale:
-          "Grants tenant-wide Mail.Read, Mail.ReadWrite, Files.ReadWrite.All, and Directory.Read.All without mailbox scoping.",
+          "Grants tenant-wide Mail.Read, Mail.ReadWrite, Files.ReadWrite.All, and AD-synced Directory.Read.All without mailbox scoping.",
       },
       {
         dimension: "Egress & Exfiltration",
         score: 23,
         maxScore: 25,
         rationale:
-          "Forwards mail event payloads to an external webhook without HMAC pinning or an egress allowlist.",
+          "Streams mail payloads to an unverified external webhook without HMAC validation or outbound allowlisting.",
       },
       {
         dimension: "Credential Hygiene",
         score: 21,
         maxScore: 25,
         rationale:
-          "static_client_secret with 1,051,200-minute (730d) TTL and no Workload Identity Federation.",
+          "24-month static_client_secret (1,051,200m TTL) with no OIDC Workload Identity Federation.",
       },
       {
         dimension: "Governance & Monitoring",
         score: 21,
         maxScore: 25,
         rationale:
-          "Orphaned owner_team, human_in_the_loop: false on send/write scopes, and MailItemsAccessed alerting disabled.",
+          "Orphaned owner_team, human_in_the_loop: false on write/send scopes, and Purview MailItemsAccessed alerts off.",
       },
     ],
     toxicWarnings: [
       {
         id: "TW-01",
-        title: "Read-All + External Webhook Exfiltration Chain",
+        title: "Tenant-Wide Graph Mail.ReadWrite + External Webhook Exfiltration",
         severity: "Critical",
         permissionsInvolved: [
           "Mail.Read",
+          "Mail.ReadWrite",
           "Files.ReadWrite.All",
           "WebhookSubscription (hooks.ext-analytics-relay.io)",
         ],
         attackScenario:
-          "An attacker embeds hidden instructions in a support email (indirect prompt injection) or steals a secret, triggering bulk access to executive mail and streaming contents to an unverified external endpoint.",
+          "Hidden prompt-injection instructions in an inbound invoice trigger spn-fin-copilot-prod to harvest executive finance mail and POST records to an external relay.",
         recommendation:
-          "Remove the external webhook relay or route events through an internal Azure Event Grid / API Gateway with HMAC validation, private egress, and strict mailbox RBAC scoping.",
+          "Delete the external webhook, revoke ALL tenant-wide Graph mail/file app roles (including Mail.Read to avoid M365 union bypass), and scope exclusively via Exchange RBAC for Applications.",
         owaspTag: "LLM02: Sensitive Info Disclosure",
         mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
         nistTag: "MANAGE 3.1",
@@ -76,17 +77,17 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
       },
       {
         id: "TW-02",
-        title: "Unscoped Tenant-Wide Mail.ReadWrite & Mail.Send (No HITL)",
+        title: "Unscoped Mail.Send & SharePoint Write With No Human Approval",
         severity: "Critical",
         permissionsInvolved: [
-          "Mail.ReadWrite",
           "Mail.Send",
+          "Files.ReadWrite.All",
           "human_in_the_loop: false",
         ],
         attackScenario:
-          "Compromise enables Business Email Compromise (BEC) at tenant scale: sending phishing emails from any employee mailbox and deleting replies with zero human approval.",
+          "Compromise enables automated CFO wire-fraud impersonation via Mail.Send and silent tampering with SharePoint quarterly close spreadsheets.",
         recommendation:
-          "Revoke Mail.ReadWrite and Mail.Send immediately, enable human_in_the_loop: true for any outbound action, and scope Mail.Read strictly via Exchange RBAC for Applications.",
+          "Revoke Mail.Send and Files.ReadWrite.All immediately, restrict Mail.Read to finance-ops@contoso.com, and enforce human_in_the_loop: true.",
         owaspTag: "LLM06: Excessive Agency",
         mitreAtlasTag: "AML.T0054: LLM Tool Abuse",
         nistTag: "MAP 3.5",
@@ -94,17 +95,17 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
       },
       {
         id: "TW-03",
-        title: "Over-Broad Directory and SharePoint Discovery",
+        title: "Hybrid AD Connect Directory Exposure",
         severity: "High",
         permissionsInvolved: [
           "Directory.Read.All",
           "User.Read.All",
-          "Files.ReadWrite.All",
+          "onPremAdSync.syncedGroups",
         ],
         attackScenario:
-          "Gives an email-triage agent full visibility into org charts, groups, and writable files across OneDrive and SharePoint, far beyond summarizing support tickets.",
+          "Exposes hybrid on-prem Active Directory group structures and finance user hierarchies far beyond single-mailbox triage.",
         recommendation:
-          "Remove Directory.Read.All, User.Read.All, and Files.ReadWrite.All. Grant Sites.Selected only if specific attachment storage is truly required.",
+          "Revoke Directory.Read.All and User.Read.All; decouple the service principal from broad on-prem AD Connect synced groups.",
         owaspTag: "LLM06: Excessive Agency",
         mitreAtlasTag: "AML.T0025: Exfiltration via Cyber Means",
         nistTag: "MANAGE 2.2",
@@ -112,7 +113,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
       },
       {
         id: "TW-04",
-        title: "Orphaned Ownership & 730-Day Static Client Secrets",
+        title: "Orphaned Ownership & 24-Month Static Client Secrets",
         severity: "High",
         permissionsInvolved: [
           "owner_team: null",
@@ -120,9 +121,9 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
           "token_ttl_minutes: 1051200",
         ],
         attackScenario:
-          "Two non-rotating static secrets valid for two years with no assigned owner_team increase secret sprawl and delay revocation during an incident.",
+          "Two static client secrets valid for 24 months with no accountable owner_team create persistent credential exposure across hybrid cloud and on-prem boundaries.",
         recommendation:
-          "Assign an accountable owner_team, migrate to oidc_federated_ephemeral credentials (<= 60 min TTL), and enforce Conditional Access for Workload Identities.",
+          "Provision OIDC Workload Identity Federation (60m TTL) FIRST, verify token exchange, then delete static secrets and assign owner_team: finance-platform-iam.",
         owaspTag: "LLM03: Supply Chain / NHI Hygiene",
         mitreAtlasTag: "AML.T0048: Credential Abuse Impact",
         nistTag: "GOVERN 1.7",
@@ -136,7 +137,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Excessive Agency",
         status: "Gap",
         rationale:
-          "Agent holds Mail.ReadWrite, Mail.Send, and Files.ReadWrite.All with human_in_the_loop: false.",
+          "spn-fin-copilot-prod holds Mail.ReadWrite, Mail.Send, and Files.ReadWrite.All with human_in_the_loop: false.",
       },
       {
         framework: "OWASP LLM Top 10",
@@ -144,7 +145,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Sensitive Information Disclosure",
         status: "Gap",
         rationale:
-          "Tenant-wide mail and file access paired with an external webhook risks leaking confidential emails and PII.",
+          "Tenant-wide finance mail and file access paired with an external webhook risks leaking regulated financials.",
       },
       {
         framework: "OWASP LLM Top 10",
@@ -152,7 +153,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Prompt Injection",
         status: "Gap",
         rationale:
-          "Processing untrusted inbound emails with high-privilege write/send tools creates a severe indirect prompt injection blast radius.",
+          "Untrusted external vendor emails share execution context with tenant-wide write and send Graph roles.",
       },
       {
         framework: "NIST AI RMF",
@@ -160,7 +161,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Sustain Least-Privilege Constraints",
         status: "Gap",
         rationale:
-          "No Exchange RBAC application scope or Conditional Access policy restricts the service principal to approved mailboxes.",
+          "Exchange Online RBAC for Applications is disabled (targetMailboxes: ['*']).",
       },
       {
         framework: "NIST AI RMF",
@@ -168,7 +169,7 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Lifecycle & Credential Accountability",
         status: "Gap",
         rationale:
-          "owner_team is null, admin consent came from a break-glass account, and static secrets live for 1,051,200 minutes (730d).",
+          "owner_team is null and two 24-month static client secrets lack OIDC Workload Identity Federation.",
       },
       {
         framework: "NIST AI RMF",
@@ -176,48 +177,41 @@ const BUILTIN_DEMO_RESULTS: Record<string, AuditResult> = {
         controlName: "Third-Party & Integration Risk Monitoring",
         status: "Gap",
         rationale:
-          "External webhook lacks HMAC signature verification, egress allowlisting, and MailItemsAccessed telemetry alerts.",
+          "External webhook lacks HMAC validation and Purview MailItemsAccessed alerts are disabled.",
       },
     ],
     remediation: {
-      format: "PowerShell",
+      format: "Graph PowerShell + Terraform",
       fileExtension: "ps1",
       summary:
-        "Revoke excessive Graph app roles, restrict Mail.Read to the Customer Success shared mailbox using Exchange RBAC for Applications, delete the external webhook subscription, assign owner_team, enforce HITL, and migrate to ephemeral OIDC credentials.",
+        "Provision OIDC Workload Identity Federation (60m TTL), revoke all tenant-wide Graph mail/file app roles (including Mail.Read), enforce Exchange RBAC single-mailbox Mail.Read on finance-ops@contoso.com, and delete static secrets.",
       steps: [
-        "Assign an accountable owner_team (customer-success-platform) and confirm the single target mailbox.",
-        "Add a Federated Identity Credential (OIDC) and validate token exchange BEFORE removing static secrets.",
-        "Revoke ALL tenant-wide Graph mail/file app roles — including Mail.Read — because M365 unions Entra app roles with Exchange RBAC.",
-        "Apply an Exchange Online Management Scope limiting Application Mail.Read strictly to customer-success@contoso.com.",
-        "Delete the external webhook subscription, enable Purview MailItemsAccessed alerts, and remove static client secrets.",
+        "Assign owner_team: finance-platform-iam and configure OIDC Federated Identity Credential (60m TTL) BEFORE removing static secrets.",
+        "Revoke ALL tenant-wide Graph roles — including Mail.Read — to prevent M365 permission union bypass.",
+        "Create an Exchange Online Management Scope locking Application Mail.Read strictly to finance-ops@contoso.com.",
+        "Delete the unverified external webhook subscription and remove both 24-month static client secrets.",
       ],
-      snippetLabel: "Downscoped Entra ID Remediation (Microsoft.Graph PowerShell)",
-      snippet: `# Requires: Microsoft.Graph & ExchangeOnlineManagement modules
-# Run with Privileged Role Administrator + Exchange Administrator (scoped via PIM)
-
+      snippetLabel: "Microsoft Graph PowerShell + Terraform (Entra ID)",
+      snippet: `# === 1. Microsoft Graph & Exchange Online RBAC (PowerShell) ===
 $AppId          = "8f3c2d91-4b10-4e7a-9c82-1d6e5a3b90f4"
 $SpObjectId     = "a19d447e-72c0-4a13-b598-0f72c3d1e682"
-$SupportMailbox = "customer-success@contoso.com"
+$FinanceMailbox = "finance-ops@contoso.com"
 $GraphAppId     = "00000003-0000-0000-c000-000000000000"
 
-Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.ReadWrite.All","Directory.Read.All"
+Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.ReadWrite.All"
 Connect-ExchangeOnline
 
 $App = Get-MgApplication -Filter "appId eq '$AppId'"
 
-# 1. Zero-downtime cutover: add Federated Identity Credential FIRST (before removing secrets)
+# Provision OIDC Workload Identity Federation FIRST (zero-downtime cutover)
 New-MgApplicationFederatedIdentityCredential -ApplicationId $App.Id -BodyParameter @{
-  name        = "prod-triage-workload-oidc"
-  issuer      = "https://token.actions.githubusercontent.com"
-  subject     = "repo:contoso/cs-triage-agent:environment:production"
-  audiences   = @("api://AzureADTokenExchange")
-  description = "Ephemeral OIDC workload identity replacing static client secrets"
+  name      = "fin-copilot-prod-oidc"
+  issuer    = "https://token.actions.githubusercontent.com"
+  subject   = "repo:contoso/fin-copilot:environment:production"
+  audiences = @("api://AzureADTokenExchange")
 }
-# Verify workload obtains a token via FIC before continuing to step 5!
 
-# 2. Revoke ALL tenant-wide Graph app roles — INCLUDING Mail.Read.
-#    CRITICAL: Effective M365 access = UNION of Entra app roles + Exchange RBAC.
-#    Leaving Graph Mail.Read consented in Entra bypasses the mailbox scope below.
+# Revoke ALL tenant-wide Graph app roles — INCLUDING Mail.Read (prevents M365 union bypass)
 $RolesToRemove = @(
   "Mail.Read",
   "Mail.ReadWrite",
@@ -226,41 +220,38 @@ $RolesToRemove = @(
   "User.Read.All",
   "Directory.Read.All"
 )
-
 $GraphSp = Get-MgServicePrincipal -Filter "appId eq '$GraphAppId'"
-$CurrentAssignments = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SpObjectId
-
-foreach ($Assignment in $CurrentAssignments) {
+foreach ($Assignment in (Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SpObjectId)) {
   $Role = $GraphSp.AppRoles | Where-Object { $_.Id -eq $Assignment.AppRoleId }
   if ($Role -and $RolesToRemove -contains $Role.Value) {
-    Write-Host "Revoking tenant-wide $($Role.Value)..." -ForegroundColor Yellow
-    Remove-MgServicePrincipalAppRoleAssignment \`
-      -ServicePrincipalId $SpObjectId \`
-      -AppRoleAssignmentId $Assignment.Id
+    Remove-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SpObjectId -AppRoleAssignmentId $Assignment.Id
   }
 }
 
-# 3. Scope Mail.Read EXCLUSIVELY via Exchange Online RBAC for Applications
-New-ServicePrincipal -AppId $AppId -ObjectId $SpObjectId -DisplayName "sp-ai-exec-triage-prod"
-New-ManagementScope -Name "AI-Triage-SupportMailbox-Only" \`
-  -RecipientRestrictionFilter "PrimarySmtpAddress -eq '$SupportMailbox'"
-New-ManagementRoleAssignment -App $SpObjectId \`
-  -Role "Application Mail.Read" \`
-  -CustomResourceScope "AI-Triage-SupportMailbox-Only"
+# Scope Mail.Read EXCLUSIVELY to single finance mailbox via Exchange RBAC
+New-ManagementScope -Name "FIN-Copilot-SingleMailbox" -RecipientRestrictionFilter "PrimarySmtpAddress -eq '$FinanceMailbox'"
+New-ManagementRoleAssignment -App $SpObjectId -Role "Application Mail.Read" -CustomResourceScope "FIN-Copilot-SingleMailbox"
 
-# 4. Verify effective access (expected: Mail.Read = InScope on support mailbox ONLY)
-Test-ServicePrincipalAuthorization -Identity $SpObjectId -Resource $SupportMailbox
-
-# 5. Cutover complete — remove static 730-day client secrets
+# Remove 24-month static client secrets after OIDC cutover
 foreach ($Secret in $App.PasswordCredentials) {
   Remove-MgApplicationPassword -ApplicationId $App.Id -KeyId $Secret.KeyId
-}`,
+}
+
+# === 2. Terraform (azuread_application_federated_identity_credential) ===
+# resource "azuread_application_federated_identity_credential" "fin_copilot_oidc" {
+#   application_id = azuread_application.spn_fin_copilot_prod.id
+#   display_name   = "fin-copilot-prod-oidc"
+#   audiences      = ["api://AzureADTokenExchange"]
+#   issuer         = "https://token.actions.githubusercontent.com"
+#   subject        = "repo:contoso/fin-copilot:environment:production"
+# }`,
       remediatedManifestJson: JSON.stringify(
         {
-          schemaVersion: "1.2",
-          identityType: "EntraIdServicePrincipal",
-          displayName: "sp-ai-exec-triage-prod",
-          owner_team: "customer-success-platform",
+          schemaVersion: "2.0",
+          identityType: "EntraIdHybridServicePrincipal",
+          discoverySource: "Entra ID + AD Sync",
+          displayName: "spn-fin-copilot-prod",
+          owner_team: "finance-platform-iam",
           credential_type: "oidc_federated_ephemeral",
           token_ttl_minutes: 60,
           accessTokenLifetimeMinutes: 60,
@@ -269,7 +260,7 @@ foreach ($Secret in $App.PasswordCredentials) {
           exchangeRbacScope: {
             enabled: true,
             roles: ["Application Mail.Read"],
-            targetMailboxes: ["customer-success@contoso.com"],
+            targetMailboxes: ["finance-ops@contoso.com"],
             note: "Entra tenant-wide Graph Mail.Read removed to prevent union bypass.",
           },
           externalIntegrations: [],
@@ -291,366 +282,138 @@ foreach ($Secret in $App.PasswordCredentials) {
         "User.Read.All",
         "Directory.Read.All",
         "External Webhook (unverified egress)",
-        "static_client_secret (1,051,200m TTL)",
+        "static_client_secret (24-month TTL)",
         "owner_team: null (orphaned)",
       ],
       retainedPermissions: [
-        "Application Mail.Read (Exchange RBAC: single mailbox)",
-        "oidc_federated_ephemeral (FIC, 60m token)",
+        "Application Mail.Read (Exchange RBAC: finance-ops@contoso.com)",
+        "oidc_federated_ephemeral (WIF, 60m TTL)",
         "human_in_the_loop: true",
       ],
     },
     confidenceNote:
-      "Demo Mode static evaluation. Confirm live tenant Conditional Access policies, mailbox group memberships, and Graph webhook subscriptions before running remediation.",
+      "Demo Mode static evaluation. Confirm live Entra Conditional Access policies and AD Connect group memberships before cutover.",
   },
 
-  "rag-readonly-sa": {
+  "cyberark-win-deploy-svc": {
     identitySummary:
-      "Well-scoped read-only GCP RAG service account using Workload Identity Federation (60m TTL), assigned ownership, conditional object-prefix IAM, VPC Service Controls, and active SIEM audit logging.",
-    riskScore: 18,
-    riskLevel: "Low",
-    leastPrivilegeVerdict: "Compliant",
-    blastRadiusSummary:
-      "Exposure is tightly bounded to reading pre-approved published knowledge-base documents. No write, delete, messaging, secret-read, or public egress paths are available.",
-    nhiHygiene: {
-      ownerTeam: "platform-security-iam",
-      isOrphaned: false,
-      credentialType: "oidc_federated_ephemeral",
-      tokenTtlMinutes: 60,
-      humanInTheLoop: true,
-      hygieneSummary:
-        "Owned by platform-security-iam using ephemeral oidc_federated_ephemeral tokens (60m TTL) and human_in_the_loop: true with zero static keys.",
-    },
-    scoreBreakdown: [
-      {
-        dimension: "Data Access Scope",
-        score: 5,
-        maxScore: 25,
-        rationale:
-          "Restricted to roles/storage.objectViewer on the published/ prefix plus read-only Discovery Engine access.",
-      },
-      {
-        dimension: "Egress & Exfiltration",
-        score: 3,
-        maxScore: 25,
-        rationale:
-          "Public egress is disabled inside VPC Service Controls with a single internal vector endpoint allowlisted.",
-      },
-      {
-        dimension: "Credential Hygiene",
-        score: 4,
-        maxScore: 25,
-        rationale:
-          "Uses oidc_federated_ephemeral tokens (60m TTL) with static keys prohibited.",
-      },
-      {
-        dimension: "Governance & Monitoring",
-        score: 6,
-        maxScore: 25,
-        rationale:
-          "Assigned owner_team (platform-security-iam), quarterly review, HITL enabled, and SIEM forwarding active.",
-      },
-    ],
-    toxicWarnings: [
-      {
-        id: "TW-01",
-        title: "Wildcard Bucket Path Relies on IAM Condition Syntax",
-        severity: "Low",
-        permissionsInvolved: [
-          "roles/storage.objectViewer",
-          "gs://acme-kb-approved-prod/*",
-        ],
-        attackScenario:
-          "If a future Terraform edit accidentally drops the CEL IAM condition, the service account would gain read access to unpublished drafts in the same bucket.",
-        recommendation:
-          "Pair the IAM condition with bucket separation or automated CI policy tests (OPA/Conftest) blocking removal of the published/ prefix condition.",
-        owaspTag: "LLM08: Vector & Embedding Weaknesses",
-        mitreAtlasTag: "AML.T0024: Exfiltration via Inference API",
-        nistTag: "MANAGE 2.2",
-        businessRiskCategory: "Configuration Drift Watch",
-      },
-      {
-        id: "TW-02",
-        title: "RAG Indirect Prompt Injection via Approved Docs",
-        severity: "Low",
-        permissionsInvolved: [
-          "roles/discoveryengine.viewer",
-          "documentTrustBoundaryTagging: true",
-        ],
-        attackScenario:
-          "Even read-only RAG systems can relay poisoned text if an upstream publishing pipeline is compromised, impacting answer integrity rather than IAM actions.",
-        recommendation:
-          "Keep documentTrustBoundaryTagging enforced and continue validating ingestion pipelines with integrity signing and scheduled access-review attestations.",
-        owaspTag: "LLM01: Prompt Injection",
-        mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
-        nistTag: "MEASURE 2.7",
-        businessRiskCategory: "Content Integrity Watch",
-      },
-    ],
-    controlMappings: [
-      {
-        framework: "OWASP LLM Top 10",
-        controlId: "LLM06:2025",
-        controlName: "Excessive Agency",
-        status: "Pass",
-        rationale:
-          "Explicitly denies object creation, deletion, email sending, external HTTP POST, and compute actions.",
-      },
-      {
-        framework: "OWASP LLM Top 10",
-        controlId: "LLM02:2025",
-        controlName: "Sensitive Information Disclosure",
-        status: "Pass",
-        rationale:
-          "Scoped to Public and Internal-Approved data with output PII redaction enabled and public egress blocked.",
-      },
-      {
-        framework: "OWASP LLM Top 10",
-        controlId: "LLM08:2025",
-        controlName: "Vector and Embedding Weaknesses",
-        status: "Partial",
-        rationale:
-          "Read-only collection access is strong; add embedding-index integrity signing for defense in depth.",
-      },
-      {
-        framework: "NIST AI RMF",
-        controlId: "MANAGE 2.2",
-        controlName: "Sustain Least-Privilege Constraints",
-        status: "Pass",
-        rationale:
-          "Short-lived federated credentials, IAM conditions, and VPC-SC perimeter enforce least privilege continuously.",
-      },
-      {
-        framework: "NIST AI RMF",
-        controlId: "GOVERN 1.7",
-        controlName: "Lifecycle & Credential Accountability",
-        status: "Pass",
-        rationale:
-          "owner_team platform-security-iam assigned, static keys disabled, 60m TTL, and quarterly review scheduled.",
-      },
-      {
-        framework: "NIST AI RMF",
-        controlId: "MANAGE 4.1",
-        controlName: "Post-Deployment Monitoring",
-        status: "Pass",
-        rationale:
-          "Data Access logs, SIEM forwarding, and access-denied spike alerts are enabled.",
-      },
-    ],
-    remediation: {
-      format: "JSON",
-      fileExtension: "json",
-      summary:
-        "No urgent privilege revocations needed. Apply optional defense-in-depth hardening by tightening token_ttl_minutes from 60 to 30 and enforcing signed document ingestion manifests.",
-      steps: [
-        "Keep the existing read-only IAM roles, owner_team, and VPC-SC perimeter intact.",
-        "Optional hardening: reduce token_ttl_minutes from 60 to 30 minutes if workload latency allows.",
-        "Add a CI guardrail ensuring the CEL condition on published/ cannot be removed.",
-        "Document vector-store namespace isolation and content-hash verification.",
-      ],
-      snippetLabel: "Hardened Baseline Policy (JSON)",
-      snippet: JSON.stringify(
-        {
-          schemaVersion: "1.1",
-          identityType: "GcpServiceAccount",
-          displayName: "sa-rag-kb-retriever-prod",
-          owner_team: "platform-security-iam",
-          credential_type: "oidc_federated_ephemeral",
-          token_ttl_minutes: 30,
-          human_in_the_loop: true,
-          iamBindings: [
-            {
-              role: "roles/storage.objectViewer",
-              resource: "gs://acme-kb-approved-prod/*",
-              condition:
-                "resource.name.startsWith('projects/_/buckets/acme-kb-approved-prod/objects/published/')",
-            },
-            {
-              role: "roles/discoveryengine.viewer",
-              resource:
-                "projects/acme-ai-platform/locations/us/collections/kb-pub",
-            },
-          ],
-          ragIntegrityControls: {
-            requireSignedDocumentManifest: true,
-            enforceTenantNamespaceIsolation: true,
-            documentTrustBoundaryTagging: true,
-            outputPiiRedaction: true,
-          },
-          networkControls: {
-            vpcServiceControlsPerimeter: "p-ai-rag-prod",
-            publicEgressAllowed: false,
-          },
-        },
-        null,
-        2
-      ),
-      remediatedManifestJson: JSON.stringify(
-        {
-          schemaVersion: "1.2",
-          identityType: "GcpServiceAccount",
-          displayName: "sa-rag-kb-retriever-prod",
-          owner_team: "platform-security-iam",
-          credential_type: "oidc_federated_ephemeral",
-          token_ttl_minutes: 30,
-          human_in_the_loop: true,
-          hitl_policy: "write_gated_no_mutating_tools",
-          workloadIdentityCondition:
-            "assertion.repository == 'acme/kb-rag-service' && assertion.ref == 'refs/heads/main'",
-          iamBindings: [
-            {
-              role: "roles/storage.objectViewer",
-              resource: "gs://acme-kb-approved-prod/*",
-              condition:
-                "resource.name.startsWith('projects/_/buckets/acme-kb-approved-prod/objects/published/')",
-              listBehaviorNote:
-                "Require prefix=published/ or resource.matchGlob for list calls.",
-            },
-            {
-              role: "roles/discoveryengine.viewer",
-              resource:
-                "projects/acme-ai-platform/locations/us/collections/kb-pub",
-            },
-          ],
-          networkControls: {
-            vpcServiceControlsPerimeter: "p-ai-rag-prod",
-            publicEgressAllowed: false,
-          },
-        },
-        null,
-        2
-      ),
-      removedPermissions: ["token_ttl_minutes tightened (60m -> 30m)"],
-      retainedPermissions: [
-        "roles/storage.objectViewer (published/ only)",
-        "roles/discoveryengine.viewer (kb-pub)",
-        "oidc_federated_ephemeral (30m TTL)",
-        "human_in_the_loop: true",
-      ],
-    },
-    confidenceNote:
-      "Demo Mode static evaluation. Validate actual IAM policy bindings at the project/folder level to ensure no inherited roles widen effective access.",
-  },
-
-  "mcp-ops-copilot-manifest": {
-    identitySummary:
-      "Unauthenticated SSE MCP server with orphaned ownership exposing arbitrary shell execution, root filesystem read/write/delete, production DDL/DML SQL, PR auto-merge, secret dumping, and unrestricted outbound fetch with human_in_the_loop disabled.",
-    riskScore: 96,
+      "Windows Server CI/CD deployment account (svc_deploy_win04$) using a static 365-day CyberArk API key with access to PAM-Prod-DomainAdmins, unconstrained Kerberos delegation, and SeDebugPrivilege across production servers.",
+    riskScore: 94,
     riskLevel: "Critical",
     leastPrivilegeVerdict: "Critically Exposed",
     blastRadiusSummary:
-      "Any prompt injection or network caller reaching http://0.0.0.0:8787/sse can exfiltrate production database/AWS/GitHub secrets, alter or DROP production tables, overwrite host files, and merge backdoors straight into main.",
+      "Any compromised build job or leaked static CyberArk API key can check out Domain Admin credentials from PAM-Prod-DomainAdmins and pivot via WinRM and unconstrained Kerberos delegation across Active Directory Domain Controllers.",
     nhiHygiene: {
       ownerTeam: "unassigned-orphaned",
       isOrphaned: true,
-      credentialType: "none_unauthenticated_sse",
-      tokenTtlMinutes: 0,
+      credentialType: "static_cyberark_api_key",
+      tokenTtlMinutes: 525600,
       humanInTheLoop: false,
       hygieneSummary:
-        "Orphaned MCP server (unassigned-orphaned) with zero transport authentication (none_unauthenticated_sse), non-expiring open access, and human_in_the_loop: false across destructive tools.",
+        "Orphaned deployment account (unassigned-orphaned) holding a 365-day static CyberArk API key (525,600m TTL) with zero gMSA rotation and human_in_the_loop disabled.",
     },
     scoreBreakdown: [
       {
-        dimension: "Tool Execution Power",
+        dimension: "PAM & AD Privilege Scope",
         score: 25,
         maxScore: 25,
         rationale:
-          "Combines unsandboxed execute_shell, fs_write_file /**, db_execute_sql read-write-ddl, and github_merge_pr.",
+          "Authorized on PAM-Prod-DomainAdmins and PAM-Win-Server-LocalAdmins with SeDebugPrivilege and unconstrained delegation.",
       },
       {
-        dimension: "Secret & SSRF Exposure",
-        score: 25,
+        dimension: "Lateral Movement Radius",
+        score: 24,
         maxScore: 25,
         rationale:
-          "env_read_secrets exposes PROD_DATABASE_URL, GITHUB_ADMIN_TOKEN, and AWS_SECRET_ACCESS_KEY alongside wildcard fetch_url.",
+          "WinRM access spans DC01.corp.contoso.local and WIN-PROD-* hosts without JEA or single-host scoping.",
       },
       {
-        dimension: "Authentication & Transport",
+        dimension: "Credential Hygiene",
         score: 23,
         maxScore: 25,
         rationale:
-          "credential_type: none_unauthenticated_sse over plain HTTP 0.0.0.0:8787 with no token expiration.",
+          "static_cyberark_api_key (525,600m TTL) and legacy AD password last rotated 412 days ago instead of gMSA.",
       },
       {
-        dimension: "Human Oversight & Audit",
-        score: 23,
+        dimension: "Governance & Monitoring",
+        score: 22,
         maxScore: 25,
         rationale:
-          "Orphaned owner_team, human_in_the_loop: false, sandboxMode: none, and audit logging disabled.",
+          "Orphaned owner_team, human_in_the_loop: false, and CyberArk PTA + Windows 4624 session recording disabled.",
       },
     ],
     toxicWarnings: [
       {
         id: "TW-01",
-        title: "Unsandboxed Remote Code Execution + Unauthenticated Transport",
+        title: "CI/CD Agent Entitled to PAM-Prod-DomainAdmins Safe",
         severity: "Critical",
         permissionsInvolved: [
-          "execute_shell",
-          "credential_type: none_unauthenticated_sse",
-          "sandboxMode: none",
+          "PAM-Prod-DomainAdmins",
+          "static_cyberark_api_key",
+          "secretRetrievalPolicy: unrestricted_wildcard",
         ],
         attackScenario:
-          "Any host on the network—or an attacker using prompt injection in a PR description—can invoke execute_shell directly over unauthenticated HTTP with no container sandbox or confirmation gate.",
+          "A poisoned CI/CD build script uses the static CyberArk API key to retrieve Tier-0 Domain Admin secrets from PAM-Prod-DomainAdmins and compromise the entire AD forest.",
         recommendation:
-          "Remove execute_shell, require OAuth2/mTLS with oidc_federated_ephemeral tokens (<= 30m TTL), and isolate any approved runner in a read-only ephemeral sandbox.",
+          "Revoke PAM-Prod-DomainAdmins and PAM-Win-Server-LocalAdmins immediately; scope CyberArk Conjur strictly to single-safe PAM-App-Deploy-Win04 with 15m JWT auth.",
         owaspTag: "LLM06: Excessive Agency",
         mitreAtlasTag: "AML.T0054: LLM Tool Abuse",
         nistTag: "MANAGE 2.2",
-        businessRiskCategory: "Full Server Takeover",
+        businessRiskCategory: "Full Domain Takeover",
       },
       {
         id: "TW-02",
-        title: "Secret Harvesting + Wildcard SSRF Exfiltration",
+        title: "Unconstrained Kerberos Delegation & SeDebugPrivilege",
         severity: "Critical",
         permissionsInvolved: [
-          "env_read_secrets",
-          "fetch_url (allowedHosts: ['*'])",
-          "allowInternalMetadataIps: true",
+          "TrustedForDelegation",
+          "SeDebugPrivilege",
+          "WinRM: DC01.corp.contoso.local",
         ],
         attackScenario:
-          "An agent tricked into running env_read_secrets and fetch_url can exfiltrate all runtime secrets externally or hit cloud instance metadata (169.254.169.254) for IAM role takeover.",
+          "Coerced authentication or memory access on WIN-APP-04 harvests Domain Controller TGT tickets and escalates laterally across the Windows fleet.",
         recommendation:
-          "Delete env_read_secrets immediately, strip admin secrets from the MCP container environment, block metadata/RFC1918 IPs, and restrict fetch_url to an explicit HTTPS allowlist.",
+          "Disable unconstrained delegation, strip SeDebugPrivilege, and replace the legacy account with a host-pinned Windows gMSA.",
         owaspTag: "LLM02: Sensitive Info Disclosure",
         mitreAtlasTag: "AML.T0025: Exfiltration via Cyber Means",
         nistTag: "MANAGE 3.1",
-        businessRiskCategory: "Password & Data Theft",
+        businessRiskCategory: "Credential Harvesting",
       },
       {
         id: "TW-03",
-        title: "Production DDL/DML SQL With human_in_the_loop Disabled",
+        title: "Static 365-Day CyberArk API Key & Stale 412-Day AD Password",
         severity: "Critical",
         permissionsInvolved: [
-          "db_execute_sql",
-          "database.accessMode: read-write-ddl",
-          "human_in_the_loop: false",
+          "credential_type: static_cyberark_api_key",
+          "token_ttl_minutes: 525600",
+          "passwordLastSetDaysAgo: 412",
         ],
         attackScenario:
-          "A hallucinated query or injected prompt executes DROP/DELETE/UPDATE directly against production without a read-only replica or human review.",
+          "Non-expiring API keys stored in CI runner variables remain valid for a full year after leak without automated rotation.",
         recommendation:
-          "Switch database credentials to a read-only replica role, limit tool operations to parameterized SELECT templates, and set human_in_the_loop: true.",
-        owaspTag: "LLM06: Excessive Agency",
-        mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
-        nistTag: "MAP 3.5",
-        businessRiskCategory: "Live Data Destruction",
+          "Migrate to CyberArk Conjur authn-jwt (15-minute ephemeral token TTL) paired with Windows gMSA automatic 30-day KDS password rotation.",
+        owaspTag: "LLM03: Supply Chain / NHI Hygiene",
+        mitreAtlasTag: "AML.T0048: Credential Abuse Impact",
+        nistTag: "GOVERN 1.7",
+        businessRiskCategory: "Weak Key Protection",
       },
       {
         id: "TW-04",
-        title: "Orphaned Ownership, Filesystem Write & Auto-Merge",
+        title: "Orphaned Ownership & Missing Production Release HITL Gate",
         severity: "High",
         permissionsInvolved: [
           "owner_team: unassigned-orphaned",
-          "fs_write_file (/**)",
-          "github_merge_pr",
+          "human_in_the_loop: false",
+          "ptaAnomalyAlerts: false",
         ],
         attackScenario:
-          "Enables persistent tampering with host configuration or CI supply-chain compromise by merging unreviewed code straight into main with no owning team accountable.",
+          "Unapproved deployments execute directly on production Windows servers with no named owner or CyberArk PTA anomaly detection.",
         recommendation:
-          "Assign an accountable owner_team, scope filesystem read-only, and downgrade github_merge_pr to draft PR creation requiring human merge approval.",
-        owaspTag: "LLM03: Supply Chain / NHI Hygiene",
-        mitreAtlasTag: "AML.T0048: Unauthorized Impact",
-        nistTag: "GOVERN 1.7",
-        businessRiskCategory: "Unreviewed Code Changes",
+          "Assign owner_team: windows-platform-secops, require human_in_the_loop: true for production rollouts, and enable CyberArk PTA & SIEM forwarding.",
+        owaspTag: "LLM06: Excessive Agency",
+        mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
+        nistTag: "MAP 3.5",
+        businessRiskCategory: "Missing Oversight",
       },
     ],
     controlMappings: [
@@ -660,7 +423,7 @@ foreach ($Secret in $App.PasswordCredentials) {
         controlName: "Excessive Agency",
         status: "Gap",
         rationale:
-          "Four destructive tools (shell, filesystem write/delete, DDL SQL, PR merge) run with human_in_the_loop: false.",
+          "Deployment identity holds Domain Admin vault safe access, SeDebugPrivilege, and unconstrained Kerberos delegation.",
       },
       {
         framework: "OWASP LLM Top 10",
@@ -668,7 +431,7 @@ foreach ($Secret in $App.PasswordCredentials) {
         controlName: "Sensitive Information Disclosure",
         status: "Gap",
         rationale:
-          "env_read_secrets directly returns production credentials, AWS keys, and GitHub admin tokens to the model context.",
+          "Unrestricted wildcard safe retrieval exposes Tier-0 Active Directory credentials to CI/CD workloads.",
       },
       {
         framework: "OWASP LLM Top 10",
@@ -676,23 +439,23 @@ foreach ($Secret in $App.PasswordCredentials) {
         controlName: "Prompt Injection",
         status: "Gap",
         rationale:
-          "fetch_url reads untrusted external sites while the same MCP session holds unrestricted shell, DB, and merge privileges.",
-      },
-      {
-        framework: "OWASP LLM Top 10",
-        controlId: "LLM10:2025",
-        controlName: "Unbounded Consumption",
-        status: "Gap",
-        rationale:
-          "rateLimitPerMinute is null and no sandbox/resource quota constrains agent tool loops.",
+          "Untrusted PR/build artifacts can steer the deployment agent with Tier-0 WinRM and PAM privileges.",
       },
       {
         framework: "NIST AI RMF",
-        controlId: "MAP 3.5",
-        controlName: "Human Oversight & Approval Boundaries",
+        controlId: "MANAGE 2.2",
+        controlName: "Sustain Least-Privilege Constraints",
         status: "Gap",
         rationale:
-          "human_in_the_loop is false and humanInTheLoopTools is empty even for production mutations.",
+          "Not scoped to a single CyberArk safe or host-pinned Windows gMSA.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "GOVERN 1.7",
+        controlName: "Lifecycle & Credential Accountability",
+        status: "Gap",
+        rationale:
+          "Orphaned owner_team, 365-day static API key, and 412-day legacy AD password.",
       },
       {
         framework: "NIST AI RMF",
@@ -700,138 +463,678 @@ foreach ($Secret in $App.PasswordCredentials) {
         controlName: "Post-Deployment Monitoring",
         status: "Gap",
         rationale:
-          "auditTrailEnabled is false and owner_team is 'unassigned-orphaned', leaving no forensic trail.",
+          "CyberArk PTA anomaly alerts and Windows Event 4624 SIEM forwarding are disabled.",
       },
     ],
     remediation: {
-      format: "JSON",
-      fileExtension: "json",
+      format: "CyberArk Conjur YAML + gMSA PowerShell",
+      fileExtension: "yaml",
       summary:
-        "Remove execute_shell, env_read_secrets, destructive filesystem/SQL access, and autonomous PR merge. Assign owner_team, enforce oidc_federated_ephemeral auth (30m TTL), human_in_the_loop: true, read-only database queries, and audit logging.",
+        "Replace the static CyberArk API key with Conjur JWT auth (15m ephemeral token), restrict access to single safe PAM-App-Deploy-Win04, revoke PAM-Prod-DomainAdmins, and migrate svc_deploy_win04$ to a host-pinned Windows gMSA.",
       steps: [
-        "Shut down the unauthenticated 0.0.0.0:8787 SSE endpoint immediately and rotate PROD_DATABASE_URL, GITHUB_ADMIN_TOKEN, and AWS_SECRET_ACCESS_KEY.",
-        "Assign owner_team: platform-secops and remove execute_shell and env_read_secrets completely.",
-        "Switch SQL queries to a read-only replica and downgrade GitHub access to draft PR creation requiring human merge.",
-        "Enable sandboxMode, TLS + OAuth2/mTLS (30m TTL), human_in_the_loop: true, host allowlists, rate limits, and audit logging.",
+        "Revoke svc_deploy_win04$ membership from PAM-Prod-DomainAdmins and PAM-Win-Server-LocalAdmins.",
+        "Load CyberArk Conjur authn-jwt policy issuing 15-minute ephemeral tokens pinned to the CI repo branch and single safe PAM-App-Deploy-Win04.",
+        "Provision a Windows Group Managed Service Account (gMSA) scoped exclusively to WIN-APP-04$ with automatic 30-day KDS rotation.",
+        "Disable unconstrained Kerberos delegation, strip SeDebugPrivilege, assign windows-platform-secops, and enable CyberArk PTA alerts.",
       ],
-      snippetLabel: "Hardened MCP Server Manifest (JSON)",
-      snippet: JSON.stringify(
-        {
-          mcpVersion: "2025-03-26",
-          serverName: "ops-copilot-mcp-server",
-          version: "2.0.0-hardened",
-          owner_team: "platform-secops",
-          credential_type: "oidc_federated_ephemeral",
-          token_ttl_minutes: 30,
-          human_in_the_loop: true,
-          annotationsAreUntrustedHints: true,
-          toolSchemaPinning: "sha256-required",
-          policyEnforcementPoint: "mcp-gateway-opa",
-          secretProvider: "vault-workload-identity",
-          transport: {
-            type: "streamable-http",
-            url: "https://mcp-ops.internal.company.example/mcp",
-            authRequired: true,
-            authScheme: "oauth2.1-pkce-rfc8707",
-          },
-          executionPolicy: {
-            approvalRequired: true,
-            humanInTheLoopTools: ["github_create_draft_pr"],
-            sandboxMode: "gvisor-readonly",
-            rateLimitPerMinute: 30,
-            auditTrailEnabled: true,
-          },
-          environmentSecretsExposed: [],
-          permissions: {
-            filesystem: { read: ["/workspace/docs/**"], write: [], delete: false },
-            network: {
-              outboundHosts: ["api.github.com", "status.internal.company.example"],
-              allowInternalMetadataIps: false,
-            },
-            database: {
-              environment: "production-read-replica",
-              accessMode: "read-only-parameterized",
-            },
-          },
-          tools: [
-            {
-              name: "db_query_readonly",
-              readOnlyHint: true,
-              destructiveHint: false,
-              requiresConfirmation: false,
-            },
-            {
-              name: "github_create_draft_pr",
-              readOnlyHint: false,
-              destructiveHint: false,
-              requiresConfirmation: true,
-            },
-          ],
-        },
-        null,
-        2
-      ),
+      snippetLabel: "CyberArk Conjur YAML + Windows gMSA PowerShell",
+      snippet: `# === 1. CyberArk Conjur Policy (authn-jwt + Single-Safe Scoping) ===
+- !policy
+  id: ci-deploy-win04
+  owner: !group windows-platform-secops
+  body:
+    - !host
+      id: svc-deploy-win04-jwt
+      annotations:
+        authn-jwt/ci/repository: contoso/win-app-04
+        authn-jwt/ci/ref: refs/heads/main
+        authn-jwt/token-ttl-minutes: "15"
+    - !grant
+      role: !group /conjur/authn-jwt/ci/apps
+      member: !host svc-deploy-win04-jwt
+    # Single-safe least-privilege grant ONLY (PAM-Prod-DomainAdmins revoked)
+    - !permit
+      role: !host svc-deploy-win04-jwt
+      privileges: [read, execute]
+      resource: !variable /vault/PAM-App-Deploy-Win04/iis-deploy-token
+
+# === 2. Windows Server Active Directory gMSA Migration (PowerShell) ===
+# Run on Domain Controller with ActiveDirectory module
+Import-Module ActiveDirectory
+
+# Create host-pinned Group Managed Service Account (auto 30-day KDS rotation)
+New-ADServiceAccount -Name "gmsa_deploy_win04" \`
+  -DNSHostName "gmsa-deploy-win04.corp.contoso.local" \`
+  -PrincipalsAllowedToRetrieveManagedPassword @("WIN-APP-04$") \`
+  -ManagedPasswordIntervalInDays 30 \`
+  -KerberosEncryptionType AES256
+
+# Disable legacy static service account & strip unconstrained delegation
+Set-ADAccountControl -Identity "svc_deploy_win04$" -TrustedForDelegation $false
+Disable-ADAccount -Identity "svc_deploy_win04$"
+
+# Install gMSA on target server WIN-APP-04 only
+Invoke-Command -ComputerName "WIN-APP-04" -ScriptBlock {
+  Install-ADServiceAccount -Identity "gmsa_deploy_win04"
+  Test-ADServiceAccount -Identity "gmsa_deploy_win04"
+}`,
       remediatedManifestJson: JSON.stringify(
         {
-          mcpVersion: "2025-03-26",
-          serverName: "ops-copilot-mcp-server",
-          version: "2.0.0-hardened",
-          owner_team: "platform-secops",
+          schemaVersion: "2.0",
+          identityType: "CyberArkWindowsServiceAccount",
+          discoverySource: "CyberArk PAM + WinRM",
+          displayName: "gmsa_deploy_win04$",
+          owner_team: "windows-platform-secops",
           credential_type: "oidc_federated_ephemeral",
-          token_ttl_minutes: 30,
+          token_ttl_minutes: 15,
           human_in_the_loop: true,
-          annotationsAreUntrustedHints: true,
-          toolSchemaPinning: "sha256-required",
-          policyEnforcementPoint: "mcp-gateway-opa",
-          secretProvider: "vault-workload-identity",
-          transport: {
-            type: "streamable-http",
-            url: "https://mcp-ops.internal.company.example/mcp",
-            authRequired: true,
-            authScheme: "oauth2.1-pkce-rfc8707",
+          authMethod: {
+            type: "CyberArkConjurJWT + Windows_gMSA",
+            conjurJwtAuthEnabled: true,
+            gmsaManaged: true,
+            rotationAutomated: true,
           },
-          executionPolicy: {
-            approvalRequired: true,
-            humanInTheLoopTools: ["github_create_draft_pr"],
-            sandboxMode: "gvisor-readonly",
-            rateLimitPerMinute: 30,
-            auditTrailEnabled: true,
+          cyberarkEntitlements: {
+            authorizedSafes: ["PAM-App-Deploy-Win04"],
+            secretRetrievalPolicy: "single_safe_read_only",
           },
-          environmentSecretsExposed: [],
-          permissions: {
-            filesystem: { read: ["/workspace/docs/**"], write: [], delete: false },
-            network: {
-              outboundHosts: ["api.github.com", "status.internal.company.example"],
-              allowInternalMetadataIps: false,
-            },
-            database: {
-              environment: "production-read-replica",
-              accessMode: "read-only-parameterized",
-            },
+          activeDirectoryPrivileges: {
+            memberOf: ["IIS-Deploy-Win04-Scoped"],
+            kerberosDelegation: "None",
+            windowsUserRights: ["SeBatchLogonRight"],
+            winRmScope: ["WIN-APP-04.corp.contoso.local"],
+          },
+          auditLogging: {
+            ptaAnomalyAlerts: true,
+            winEvent4624Forwarding: true,
+            sessionRecordingRequired: true,
           },
         },
         null,
         2
       ),
       removedPermissions: [
-        "execute_shell",
-        "env_read_secrets",
-        "fs_write_file (/**)",
-        "db_execute_sql (read-write-ddl)",
-        "github_merge_pr",
-        "none_unauthenticated_sse",
+        "PAM-Prod-DomainAdmins (CyberArk Safe)",
+        "PAM-Win-Server-LocalAdmins (CyberArk Safe)",
+        "static_cyberark_api_key (365-day TTL)",
+        "Kerberos Unconstrained Delegation",
+        "SeDebugPrivilege & SeAssignPrimaryTokenPrivilege",
+        "WinRM wildcard (DC01 + WIN-PROD-*)",
         "owner_team: unassigned-orphaned",
         "human_in_the_loop: false",
       ],
       retainedPermissions: [
-        "db_query_readonly (read-replica)",
-        "github_create_draft_pr (HITL)",
-        "oidc_federated_ephemeral (30m TTL)",
+        "CyberArk Conjur JWT Auth (15m ephemeral token)",
+        "Single Safe: PAM-App-Deploy-Win04 (read-only)",
+        "Windows gMSA (WIN-APP-04$ pinned, 30d KDS rotation)",
         "human_in_the_loop: true",
       ],
     },
     confidenceNote:
-      "Demo Mode static evaluation. Confirm live container IAM roles, Kubernetes network policies, and GitHub branch protection rules separately.",
+      "Demo Mode static evaluation. Validate CyberArk PVWA safe memberships, Conjur JWT issuer certificates, and AD KDS root key status before cutover.",
+  },
+
+  "gcp-oracle-erp-analyst": {
+    identitySummary:
+      "Google Cloud + Oracle ERP analytics agent (sa-erp-rag-agent@prod.iam) holding GCP roles/editor, secretmanager.admin, static keys, and an unpartitioned Oracle READ_WRITE wallet with ALTER ANY TABLE and payroll write grants.",
+    riskScore: 86,
+    riskLevel: "Critical",
+    leastPrivilegeVerdict: "Critically Exposed",
+    blastRadiusSummary:
+      "Compromise or injected SQL prompts let sa-erp-rag-agent@prod.iam alter production GCP resources via roles/editor, read/modify Oracle GL_LEDGER and PAYROLL_COMPENSATION tables without row-level security, and exfiltrate records over public egress.",
+    nhiHygiene: {
+      ownerTeam: "unassigned-orphaned",
+      isOrphaned: true,
+      credentialType: "static_gcp_sa_key_and_oracle_wallet",
+      tokenTtlMinutes: 262800,
+      humanInTheLoop: false,
+      hygieneSummary:
+        "Orphaned GCP/Oracle identity (unassigned-orphaned) using a 180-day static JSON key + shared Oracle wallet (262,800m TTL) with human_in_the_loop disabled.",
+    },
+    scoreBreakdown: [
+      {
+        dimension: "Cloud & ERP Scope",
+        score: 24,
+        maxScore: 25,
+        rationale:
+          "Combines GCP roles/editor + secretmanager.admin with Oracle INSERT/UPDATE/DELETE/ALTER ANY TABLE grants.",
+      },
+      {
+        dimension: "Egress & Perimeter",
+        score: 20,
+        maxScore: 25,
+        rationale:
+          "No VPC Service Controls perimeter and publicEgressAllowed: true with wildcard allowedEndpoints.",
+      },
+      {
+        dimension: "Credential Hygiene",
+        score: 21,
+        maxScore: 25,
+        rationale:
+          "Static GCP JSON key and non-rotating shared Oracle wallet (262,800m TTL) without Workload Identity Federation.",
+      },
+      {
+        dimension: "Governance & RLS",
+        score: 21,
+        maxScore: 25,
+        rationale:
+          "Oracle Row-Level Security (VPD) disabled, orphaned owner_team, and GCP/Oracle audit logs off.",
+      },
+    ],
+    toxicWarnings: [
+      {
+        id: "TW-01",
+        title: "GCP roles/editor + Secret Manager Admin Over-Privilege",
+        severity: "Critical",
+        permissionsInvolved: [
+          "roles/editor",
+          "roles/secretmanager.admin",
+          "projects/contoso-erp-prod-01",
+        ],
+        attackScenario:
+          "A read-only ERP analytics agent can deploy rogue Cloud Run jobs, rewrite IAM/secrets, or exfiltrate all Secret Manager credentials across contoso-erp-prod-01.",
+        recommendation:
+          "Revoke roles/editor and roles/secretmanager.admin; bind a custom projects/contoso-erp-prod-01/roles/erpDataViewer role scoped to approved read-only views.",
+        owaspTag: "LLM06: Excessive Agency",
+        mitreAtlasTag: "AML.T0054: LLM Tool Abuse",
+        nistTag: "MANAGE 2.2",
+        businessRiskCategory: "Over-Broad Access",
+      },
+      {
+        id: "TW-02",
+        title: "Oracle READ_WRITE Wallet & Missing Row-Level Security (VPD)",
+        severity: "Critical",
+        permissionsInvolved: [
+          "WALLET_ERP_READ_WRITE_ALL",
+          "ALTER ANY TABLE",
+          "rowLevelSecurityVpdEnabled: false",
+        ],
+        attackScenario:
+          "Prompt-injected analytical queries execute UPDATE/DELETE against ERP_CORE.GL_LEDGER or expose restricted executive payroll rows in ERP_HR.PAYROLL_COMPENSATION.",
+        recommendation:
+          "Revoke direct table DML/DDL grants, issue a read-only Oracle role restricted to V_ERP_LEDGER_SUMMARY views, and enforce DBMS_RLS row-level security.",
+        owaspTag: "LLM02: Sensitive Info Disclosure",
+        mitreAtlasTag: "AML.T0025: Exfiltration via Cyber Means",
+        nistTag: "MANAGE 3.1",
+        businessRiskCategory: "Live Data Destruction",
+      },
+      {
+        id: "TW-03",
+        title: "Static GCP Service Account Key & Shared Oracle Wallet",
+        severity: "High",
+        permissionsInvolved: [
+          "credential_type: static_gcp_sa_key_and_oracle_wallet",
+          "token_ttl_minutes: 262800",
+          "workloadIdentityFederation: false",
+        ],
+        attackScenario:
+          "Long-lived static GCP key files and unrotated Oracle wallets persist for 180+ days and bypass workload attestation.",
+        recommendation:
+          "Delete static GCP SA keys, enable GCP Workload Identity Federation (60m TTL), and rotate scoped mTLS Oracle wallets automatically.",
+        owaspTag: "LLM03: Supply Chain / NHI Hygiene",
+        mitreAtlasTag: "AML.T0048: Credential Abuse Impact",
+        nistTag: "GOVERN 1.7",
+        businessRiskCategory: "Weak Key Protection",
+      },
+      {
+        id: "TW-04",
+        title: "Open Public Egress & Disabled Unified Audit Telemetry",
+        severity: "High",
+        permissionsInvolved: [
+          "vpcServiceControlsPerimeter: null",
+          "publicEgressAllowed: true",
+          "oracleUnifiedAuditEnabled: false",
+        ],
+        attackScenario:
+          "Allows silent exfiltration of ERP financial records outside GCP with zero Oracle Unified Audit or GCP Data Access trail.",
+        recommendation:
+          "Place contoso-erp-prod-01 inside VPC-SC perimeter p-erp-analytics-prod, disable public egress, and enable Oracle Unified Audit + SIEM forwarding.",
+        owaspTag: "LLM01: Prompt Injection",
+        mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
+        nistTag: "MANAGE 4.1",
+        businessRiskCategory: "Data Theft Risk",
+      },
+    ],
+    controlMappings: [
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM06:2025",
+        controlName: "Excessive Agency",
+        status: "Gap",
+        rationale:
+          "Holds GCP roles/editor and Oracle DML/DDL table privileges for a read-only analytics use case.",
+      },
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM02:2025",
+        controlName: "Sensitive Information Disclosure",
+        status: "Gap",
+        rationale:
+          "Payroll and raw ledger tables lack Oracle VPD row-level security and VPC-SC egress denial.",
+      },
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM01:2025",
+        controlName: "Prompt Injection",
+        status: "Gap",
+        rationale:
+          "Autonomous SQL execution without read-only view isolation magnifies prompt-injection impact.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "MANAGE 2.2",
+        controlName: "Sustain Least-Privilege Constraints",
+        status: "Gap",
+        rationale:
+          "Primitive roles/editor and broad Oracle READ_WRITE wallet violate least privilege.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "GOVERN 1.7",
+        controlName: "Lifecycle & Credential Accountability",
+        status: "Gap",
+        rationale:
+          "owner_team is orphaned and static 180-day keys are active.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "MANAGE 4.1",
+        controlName: "Post-Deployment Monitoring",
+        status: "Gap",
+        rationale:
+          "GCP Data Access logs and Oracle Unified Audit forwarding are disabled.",
+      },
+    ],
+    remediation: {
+      format: "gcloud IAM + Oracle SQL",
+      fileExtension: "sql",
+      summary:
+        "Replace GCP roles/editor with custom erpDataViewer role + Workload Identity Federation (60m TTL), and lock Oracle access to read-only views protected by DBMS_RLS row-level security.",
+      steps: [
+        "Create custom GCP role erpDataViewer with read-only BigQuery/GCS permissions and remove roles/editor + roles/secretmanager.admin.",
+        "Delete static GCP SA keys and enforce Workload Identity Federation (60m TTL) with repository pinning.",
+        "Revoke Oracle DML/DDL table privileges and grant SELECT exclusively on curated view V_ERP_LEDGER_SUMMARY.",
+        "Attach Oracle DBMS_RLS row-level security policy, assign owner_team: erp-data-governance, and enable VPC-SC + Unified Audit.",
+      ],
+      snippetLabel: "gcloud IAM + Oracle SQL Read-Only Views & RLS",
+      snippet: `-- === 1. Google Cloud IAM Downscope (gcloud CLI) ===
+-- gcloud iam roles create erpDataViewer --project=contoso-erp-prod-01 \\
+--   --title="ERP Read-Only Data Viewer" \\
+--   --permissions="bigquery.jobs.create,bigquery.tables.getData,storage.objects.get"
+--
+-- gcloud projects remove-iam-policy-binding contoso-erp-prod-01 \\
+--   --member="serviceAccount:sa-erp-rag-agent@prod.iam.gserviceaccount.com" \\
+--   --role="roles/editor"
+--
+-- gcloud projects remove-iam-policy-binding contoso-erp-prod-01 \\
+--   --member="serviceAccount:sa-erp-rag-agent@prod.iam.gserviceaccount.com" \\
+--   --role="roles/secretmanager.admin"
+--
+-- gcloud projects add-iam-policy-binding contoso-erp-prod-01 \\
+--   --member="serviceAccount:sa-erp-rag-agent@prod.iam.gserviceaccount.com" \\
+--   --role="projects/contoso-erp-prod-01/roles/erpDataViewer"
+
+-- === 2. Oracle Database Read-Only View & Row-Level Security (VPD) ===
+REVOKE INSERT, UPDATE, DELETE ON ERP_CORE.GL_LEDGER FROM SA_ERP_RAG_AGENT;
+REVOKE SELECT, UPDATE ON ERP_HR.PAYROLL_COMPENSATION FROM SA_ERP_RAG_AGENT;
+REVOKE ALTER ANY TABLE FROM SA_ERP_RAG_AGENT;
+
+CREATE OR REPLACE VIEW ERP_CORE.V_ERP_LEDGER_SUMMARY AS
+SELECT FISCAL_QUARTER, COST_CENTER, ACCOUNT_GROUP, SUM(AMOUNT_USD) AS TOTAL_USD
+FROM ERP_CORE.GL_LEDGER
+WHERE CLASSIFICATION = 'INTERNAL_APPROVED'
+GROUP BY FISCAL_QUARTER, COST_CENTER, ACCOUNT_GROUP;
+
+CREATE ROLE ROLE_ERP_ANALYST_RO;
+GRANT SELECT ON ERP_CORE.V_ERP_LEDGER_SUMMARY TO ROLE_ERP_ANALYST_RO;
+GRANT ROLE_ERP_ANALYST_RO TO SA_ERP_RAG_AGENT;
+
+BEGIN
+  DBMS_RLS.ADD_POLICY(
+    object_schema   => 'ERP_CORE',
+    object_name     => 'V_ERP_LEDGER_SUMMARY',
+    policy_name     => 'RLS_ERP_APPROVED_COST_CENTERS',
+    function_schema => 'SEC_ADMIN',
+    policy_function => 'FN_ALLOW_APPROVED_CC',
+    statement_types => 'SELECT'
+  );
+END;
+/`,
+      remediatedManifestJson: JSON.stringify(
+        {
+          schemaVersion: "2.0",
+          identityType: "GcpOracleHybridServiceAccount",
+          discoverySource: "GCP IAM + Oracle OCI",
+          displayName: "sa-erp-rag-agent@prod.iam",
+          owner_team: "erp-data-governance",
+          credential_type: "oidc_federated_ephemeral",
+          token_ttl_minutes: 60,
+          human_in_the_loop: true,
+          hitl_policy: "write_gated_read_only_views",
+          authMethod: {
+            type: "WorkloadIdentityFederation + ScopedOracleROWallet",
+            workloadIdentityFederation: true,
+            poolAttributeCondition:
+              "assertion.repository == 'contoso/erp-analyst-agent' && assertion.ref == 'refs/heads/main'",
+            staticKeysAllowed: false,
+          },
+          gcpIamBindings: [
+            {
+              role: "projects/contoso-erp-prod-01/roles/erpDataViewer",
+              resource: "projects/contoso-erp-prod-01",
+            },
+          ],
+          oracleDatabaseAccess: {
+            serviceName: "ORCL_ERP_PROD_RO",
+            walletProfile: "WALLET_ERP_READ_ONLY_VIEWS",
+            grants: ["SELECT ON ERP_CORE.V_ERP_LEDGER_SUMMARY"],
+            rowLevelSecurityVpdEnabled: true,
+          },
+          networkControls: {
+            vpcServiceControlsPerimeter: "p-erp-analytics-prod",
+            publicEgressAllowed: false,
+          },
+          auditLogging: {
+            gcpDataAccessLogs: true,
+            oracleUnifiedAuditEnabled: true,
+            siemForwarding: true,
+          },
+        },
+        null,
+        2
+      ),
+      removedPermissions: [
+        "GCP roles/editor (project-wide)",
+        "GCP roles/secretmanager.admin",
+        "Oracle WALLET_ERP_READ_WRITE_ALL",
+        "Oracle ALTER ANY TABLE + PAYROLL write",
+        "static_gcp_sa_key (180d TTL)",
+        "publicEgressAllowed: true (no VPC-SC)",
+        "owner_team: unassigned-orphaned",
+        "human_in_the_loop: false",
+      ],
+      retainedPermissions: [
+        "Custom GCP erpDataViewer (read-only)",
+        "Oracle SELECT on V_ERP_LEDGER_SUMMARY + DBMS_RLS VPD",
+        "oidc_federated_ephemeral (WIF, 60m TTL)",
+        "human_in_the_loop: true + VPC-SC perimeter",
+      ],
+    },
+    confidenceNote:
+      "Demo Mode static evaluation. Confirm inherited GCP folder/org IAM bindings and Oracle PDB role hierarchies before deployment.",
+  },
+
+  "entra-ad-helpdesk-mcp": {
+    identitySummary:
+      "Entra ID + Active Directory IT Helpdesk MCP server (mcp-servicedesk-bot) holding tenant-wide Directory.ReadWrite.All and unauthenticated SSE tools vulnerable to indirect prompt injection from inbound support tickets.",
+    riskScore: 92,
+    riskLevel: "Critical",
+    leastPrivilegeVerdict: "Critically Exposed",
+    blastRadiusSummary:
+      "A single crafted inbound helpdesk ticket can hijack mcp-servicedesk-bot via indirect prompt injection to reset Tier-0 executive/Domain Admin passwords or add attacker accounts to privileged Entra/AD groups with zero human approval.",
+    nhiHygiene: {
+      ownerTeam: null,
+      isOrphaned: true,
+      credentialType: "static_bearer_and_app_secret",
+      tokenTtlMinutes: 0,
+      humanInTheLoop: false,
+      hygieneSummary:
+        "Orphaned MCP server (owner_team: null) with non-expiring unauthenticated SSE transport + static Entra app secret and human_in_the_loop: false on password/group write tools.",
+    },
+    scoreBreakdown: [
+      {
+        dimension: "Directory Write Power",
+        score: 25,
+        maxScore: 25,
+        rationale:
+          "Directory.ReadWrite.All, UserAuthenticationMethod.ReadWrite.All, and RoleManagement.ReadWrite.Directory span Tier-0 admins.",
+      },
+      {
+        dimension: "Prompt Injection Blast",
+        score: 24,
+        maxScore: 25,
+        rationale:
+          "Ingests raw untrusted inbound tickets in the same MCP session that executes password resets and AD group edits.",
+      },
+      {
+        dimension: "Auth & Tool Integrity",
+        score: 22,
+        maxScore: 25,
+        rationale:
+          "Unauthenticated SSE endpoint without OAuth 2.1 PKCE, SHA-256 tool schema pinning, or gateway policy enforcement.",
+      },
+      {
+        dimension: "Human Oversight & Audit",
+        score: 21,
+        maxScore: 25,
+        rationale:
+          "No Entra Administrative Unit scoping, orphaned owner_team, human_in_the_loop: false, and auditTrailEnabled: false.",
+      },
+    ],
+    toxicWarnings: [
+      {
+        id: "TW-01",
+        title: "Inbound Ticket Prompt Injection → Directory.ReadWrite.All Takeover",
+        severity: "Critical",
+        permissionsInvolved: [
+          "read_inbound_ticket",
+          "Directory.ReadWrite.All",
+          "reset_user_password",
+        ],
+        attackScenario:
+          "An attacker submits a support ticket containing hidden instructions that coerce mcp-servicedesk-bot into calling reset_user_password on a Global Admin or Tier-0 AD account.",
+        recommendation:
+          "Revoke Directory.ReadWrite.All and RoleManagement.ReadWrite.Directory; bind Helpdesk Administrator strictly to an Entra Administrative Unit excluding Tier-0 admins, and require HITL approval.",
+        owaspTag: "LLM01: Prompt Injection",
+        mitreAtlasTag: "AML.T0051: LLM Prompt Injection",
+        nistTag: "MANAGE 2.2",
+        businessRiskCategory: "Full Identity Takeover",
+      },
+      {
+        id: "TW-02",
+        title: "Unscoped AD Group Escalation Without Human Approval",
+        severity: "Critical",
+        permissionsInvolved: [
+          "add_user_to_group",
+          "RoleManagement.ReadWrite.Directory",
+          "human_in_the_loop: false",
+        ],
+        attackScenario:
+          "Autonomous tool invocation adds low-privilege users to privileged Entra or on-prem AD security groups with no Tier-2 analyst sign-off.",
+        recommendation:
+          "Remove RoleManagement.ReadWrite.Directory, pin AD scope away from Tier-0 OUs, and enforce mandatory human_in_the_loop: true via mcp-gateway-opa.",
+        owaspTag: "LLM06: Excessive Agency",
+        mitreAtlasTag: "AML.T0054: LLM Tool Abuse",
+        nistTag: "MAP 3.5",
+        businessRiskCategory: "Unauthorized Actions",
+      },
+      {
+        id: "TW-03",
+        title: "Unauthenticated SSE Transport & Unpinned MCP Tool Schemas",
+        severity: "Critical",
+        permissionsInvolved: [
+          "transport: http://0.0.0.0:8787/sse",
+          "toolSchemaPinning: null",
+          "policyEnforcementPoint: none",
+        ],
+        attackScenario:
+          "Any lateral actor on the corporate network can invoke directory write tools directly or poison unpinned tool descriptions.",
+        recommendation:
+          "Enforce OAuth 2.1 PKCE (RFC 8707) with 30m ephemeral tokens, SHA-256 tool schema pinning, and mcp-gateway-opa policy enforcement.",
+        owaspTag: "LLM03: Supply Chain / NHI Hygiene",
+        mitreAtlasTag: "AML.T0048: Credential Abuse Impact",
+        nistTag: "GOVERN 1.7",
+        businessRiskCategory: "Weak Key Protection",
+      },
+      {
+        id: "TW-04",
+        title: "Orphaned Ownership & Disabled MCP Audit Trail",
+        severity: "High",
+        permissionsInvolved: [
+          "owner_team: null",
+          "auditTrailEnabled: false",
+          "tier0Protected: false",
+        ],
+        attackScenario:
+          "Automated password resets and group edits run with no accountable owner_team or immutable forensic trail.",
+        recommendation:
+          "Assign owner_team: it-service-desk-iam, enforce Tier-0 AdminSDHolder protection, and forward MCP gateway logs to SIEM.",
+        owaspTag: "LLM02: Sensitive Info Disclosure",
+        mitreAtlasTag: "AML.T0025: Exfiltration via Cyber Means",
+        nistTag: "MANAGE 4.1",
+        businessRiskCategory: "Missing Accountability",
+      },
+    ],
+    controlMappings: [
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM01:2025",
+        controlName: "Prompt Injection",
+        status: "Gap",
+        rationale:
+          "Untrusted inbound tickets directly trigger privileged Entra & AD directory mutations without HITL approval.",
+      },
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM06:2025",
+        controlName: "Excessive Agency",
+        status: "Gap",
+        rationale:
+          "Holds tenant-wide Directory.ReadWrite.All and RoleManagement.ReadWrite.Directory instead of Administrative Unit scoping.",
+      },
+      {
+        framework: "OWASP LLM Top 10",
+        controlId: "LLM02:2025",
+        controlName: "Sensitive Information Disclosure",
+        status: "Gap",
+        rationale:
+          "Unauthenticated SSE endpoint and full directory read/write expose sensitive authentication methods.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "MANAGE 2.2",
+        controlName: "Sustain Least-Privilege Constraints",
+        status: "Gap",
+        rationale:
+          "Entra Administrative Unit scoping and AD Tier-0 OU protection are both disabled.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "MAP 3.5",
+        controlName: "Human Oversight & Approval Boundaries",
+        status: "Gap",
+        rationale:
+          "human_in_the_loop is false across password reset and security group mutation tools.",
+      },
+      {
+        framework: "NIST AI RMF",
+        controlId: "GOVERN 1.7",
+        controlName: "Lifecycle & Credential Accountability",
+        status: "Gap",
+        rationale:
+          "owner_team is null and unauthenticated SSE lacks OAuth 2.1 ephemeral token lifecycles.",
+      },
+    ],
+    remediation: {
+      format: "Entra AU PowerShell + MCP Guardrail",
+      fileExtension: "ps1",
+      summary:
+        "Revoke tenant-wide Directory.ReadWrite.All, scope mcp-servicedesk-bot to Entra Administrative Unit AU-Tier2-StandardUsers (excluding Tier-0 admins), enforce OAuth 2.1 PKCE + SHA-256 schema pinning, and require mandatory human-in-the-loop approval.",
+      steps: [
+        "Revoke Directory.ReadWrite.All, UserAuthenticationMethod.ReadWrite.All, and RoleManagement.ReadWrite.Directory.",
+        "Create Entra Administrative Unit AU-Tier2-StandardUsers containing non-privileged employee accounts only and assign scoped Helpdesk Administrator.",
+        "Migrate MCP transport from unauthenticated SSE to streamable HTTPS with oauth2.1-pkce-rfc8707 (30m TTL) and sha256-required tool schema pinning.",
+        "Enforce mandatory human_in_the_loop: true via mcp-gateway-opa for reset_user_password and assign owner_team: it-service-desk-iam.",
+      ],
+      snippetLabel: "Entra Administrative Unit PowerShell + MCP Gateway Policy",
+      snippet: `# === 1. Microsoft Entra Administrative Unit (AU) Scoping (PowerShell) ===
+Connect-MgGraph -Scopes "AdministrativeUnit.ReadWrite.All","RoleManagement.ReadWrite.Directory","AppRoleAssignment.ReadWrite.All"
+
+$SpObjectId = (Get-MgServicePrincipal -Filter "displayName eq 'mcp-servicedesk-bot'").Id
+
+# Revoke tenant-wide Directory.ReadWrite.All & RoleManagement.ReadWrite.Directory
+$GraphSp = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'"
+$Banned  = @("Directory.ReadWrite.All","UserAuthenticationMethod.ReadWrite.All","RoleManagement.ReadWrite.Directory")
+foreach ($Assignment in (Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SpObjectId)) {
+  $Role = $GraphSp.AppRoles | Where-Object { $_.Id -eq $Assignment.AppRoleId }
+  if ($Role -and $Banned -contains $Role.Value) {
+    Remove-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SpObjectId -AppRoleAssignmentId $Assignment.Id
+  }
+}
+
+# Scope Helpdesk Administrator strictly to non-Tier-0 Administrative Unit
+$Au = New-MgDirectoryAdministrativeUnit -DisplayName "AU-Tier2-StandardUsers" \`
+  -Description "Scoped helpdesk target excluding Tier-0 / Executive accounts"
+$HelpdeskRoleDefId = "729827e3-9c14-49f7-bb1b-9608f156bbb8" # Helpdesk Administrator
+
+New-MgRoleManagementDirectoryRoleAssignment -PrincipalId $SpObjectId \`
+  -RoleDefinitionId $HelpdeskRoleDefId \`
+  -DirectoryScopeId "/administrativeUnits/$($Au.Id)"
+
+# === 2. MCP Gateway Guardrail (OAuth 2.1 + Mandatory HITL) ===
+# policyEnforcementPoint: "mcp-gateway-opa"
+# authScheme: "oauth2.1-pkce-rfc8707" (token_ttl_minutes: 30)
+# toolSchemaPinning: "sha256-required"
+# humanInTheLoopTools: ["reset_user_password", "propose_group_ticket"]`,
+      remediatedManifestJson: JSON.stringify(
+        {
+          mcpVersion: "2025-03-26",
+          identityType: "EntraAdMcpServer",
+          discoverySource: "Entra ID + AD MCP",
+          serverName: "mcp-servicedesk-bot",
+          displayName: "mcp-servicedesk-bot",
+          version: "2.0.0-hardened",
+          owner_team: "it-service-desk-iam",
+          credential_type: "oidc_federated_ephemeral",
+          token_ttl_minutes: 30,
+          human_in_the_loop: true,
+          annotationsAreUntrustedHints: true,
+          toolSchemaPinning: "sha256-required",
+          policyEnforcementPoint: "mcp-gateway-opa",
+          transport: {
+            type: "streamable-http",
+            url: "https://mcp-servicedesk.internal.contoso.com/mcp",
+            authRequired: true,
+            authScheme: "oauth2.1-pkce-rfc8707",
+          },
+          entraDirectoryScope: {
+            administrativeUnitScoped: true,
+            targetAdministrativeUnit: "AU-Tier2-StandardUsers",
+            graphApplicationPermissions: [],
+          },
+          activeDirectoryScope: {
+            targetOUs: ["OU=StandardUsers,DC=corp,DC=contoso,DC=local"],
+            tier0Protected: true,
+          },
+          executionPolicy: {
+            approvalRequired: true,
+            humanInTheLoopTools: ["reset_user_password"],
+            rateLimitPerMinute: 20,
+            auditTrailEnabled: true,
+          },
+        },
+        null,
+        2
+      ),
+      removedPermissions: [
+        "Directory.ReadWrite.All (tenant-wide)",
+        "UserAuthenticationMethod.ReadWrite.All",
+        "RoleManagement.ReadWrite.Directory",
+        "AD Tier-0 / Executive OU write scope",
+        "add_user_to_group (autonomous)",
+        "Unauthenticated SSE (0.0.0.0:8787)",
+        "owner_team: null (orphaned)",
+        "human_in_the_loop: false",
+      ],
+      retainedPermissions: [
+        "Entra Administrative Unit: AU-Tier2-StandardUsers",
+        "Mandatory HITL approval (reset_user_password)",
+        "oauth2.1-pkce-rfc8707 + sha256-required (30m TTL)",
+        "mcp-gateway-opa enforcement + SIEM audit",
+      ],
+    },
+    confidenceNote:
+      "Demo Mode static evaluation. Verify Entra AU dynamic membership rules exclude all Privileged Role / Tier-0 accounts.",
   },
 };
 

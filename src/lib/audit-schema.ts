@@ -115,8 +115,16 @@ export const scoreDimensionSchema = z.object({
 });
 
 export const remediationSchema = z.object({
-  format: z.enum(["PowerShell", "JSON", "JSON + PowerShell"]),
-  fileExtension: z.enum(["ps1", "json"]),
+  format: z.enum([
+    "PowerShell",
+    "JSON",
+    "JSON + PowerShell",
+    "Graph PowerShell + Terraform",
+    "CyberArk Conjur YAML + gMSA PowerShell",
+    "gcloud IAM + Oracle SQL",
+    "Entra AU PowerShell + MCP Guardrail",
+  ]),
+  fileExtension: z.enum(["ps1", "json", "tf", "yaml", "sql", "sh"]),
   summary: z.string().describe("Short plain-language summary of the change"),
   steps: z
     .array(z.string())

@@ -1,17 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import type { TopologyTarget } from "./AssemblyFigures";
+import {
+  GlassboxViewportOverlay,
+  StageOrbitXRayControls,
+  XRayTelemetryChip,
+  type TopologyTarget,
+} from "./AssemblyFigures";
 import {
   LOCKDOWN_CHOREOGRAPHY_MS,
   TELEMETRY_HIGHLIGHT_MS,
   easeMechanicalSpring,
   resolveChoreographyStartTime,
 } from "@/lib/motion";
+import {
+  createVisibilityAwareLoop,
+  disposeThreeResources,
+} from "@/lib/webgl-utils";
+
+interface InjectionBannerState {
+  step: 1 | 2 | 3;
+  text: string;
+  tone: "amber" | "danger" | "safe";
+}
 
 interface AccessTopology3DProps {
   targets: [TopologyTarget, TopologyTarget, TopologyTarget, TopologyTarget];
+  /** Dynamic center hub label reflecting active enterprise workload or principal */
+  hubLabel?: string;
+  /** Discovery connector source pill shown on the 3D topology stage */
+  discoverySource?: string;
   attackChain?: number[]; // Ordered node indices showing toxic multi-hop path
   /** Satellite node indices (0..3) cross-highlighted from the audit findings list */
   highlightedNodes?: number[] | null;
@@ -19,6 +38,22 @@ interface AccessTopology3DProps {
   activeFindingLabel?: string | null;
   /** Shared monotonic transition epoch synchronizing lockdown choreography across FIG 1/2/3 */
   transitionEpoch?: number;
+  /** Optional faster snap duration (e.g., 350ms when triggered by Emergency Kill Switch) */
+  snapDurationMs?: number;
+  /** Prompt injection 3-step replay phase (0 = idle, 1 = ingress, 2 = escalate/intercept, 3 = exfil/blocked) */
+  injectionPhase?: 0 | 1 | 2 | 3;
+  /** Monotonic counter to restart 3D injection orb timeline cleanly */
+  injectionReplayEpoch?: number;
+  /** Status banner rendered cleanly at bottom of FIG 1 during injection replay */
+  injectionBanner?: InjectionBannerState | null;
+  /** Internal token TTL string revealed in CAD X-RAY mode */
+  ttlTelemetry?: string;
+  /** Internal privilege path summary revealed in CAD X-RAY mode */
+  privilegePathTelemetry?: string;
+  /** Optional controlled X-RAY wireframe mode (used by Recruiter Tour automation) */
+  xrayMode?: boolean;
+  /** Optional callback when user toggles X-RAY mode */
+  onXrayChange?: (next: boolean) => void;
   isCritical: boolean;
   lockdownSimulated: boolean;
   isDark: boolean;
@@ -70,12 +105,25 @@ interface DynamicSceneRefs {
   chainPulse: THREE.Mesh;
   chainPulseMat: THREE.MeshBasicMaterial;
   chainPoints: THREE.Vector3[];
+  injOrb: THREE.Mesh;
+  injOrbMat: THREE.MeshBasicMaterial;
+  injReboundRing: THREE.Mesh;
+  injReboundMat: THREE.MeshBasicMaterial;
+  injPhase: 0 | 1 | 2 | 3;
+  injPhaseStart: number;
+  injChainIndices: [number, number, number];
   ringAnim: RingChoreo;
   nodeFocus: NodeFocusState[];
   baseSatExposed: boolean[];
   baseHubColor: number;
   effectiveSafe: boolean;
   isDark: boolean;
+  xrayMode: boolean;
+  xrayGroup: THREE.Group;
+  xrayHubCore: THREE.Mesh;
+  xrayCoreMat: THREE.MeshBasicMaterial;
+  xrayPathMat: THREE.LineBasicMaterial;
+  xraySpinesMat: THREE.LineBasicMaterial;
 }
 
 const SAT_COORDS: [number, number, number][] = [
@@ -91,12 +139,22 @@ const INNER_RING_LOCKED = 0.68;
 const OUTER_RING_EXPOSED = 1.0;
 const OUTER_RING_LOCKED = 0.78;
 
-export function AccessTopology3D({
+export const AccessTopology3D = memo(function AccessTopology3D({
   targets,
+  hubLabel,
+  discoverySource,
   attackChain,
   highlightedNodes,
   activeFindingLabel,
   transitionEpoch,
+  snapDurationMs,
+  injectionPhase = 0,
+  injectionReplayEpoch = 0,
+  injectionBanner = null,
+  ttlTelemetry,
+  privilegePathTelemetry,
+  xrayMode: controlledXray,
+  onXrayChange,
   isCritical,
   lockdownSimulated,
   isDark,
@@ -104,9 +162,23 @@ export function AccessTopology3D({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<(HTMLDivElement | null)[]>([]);
   const hubLabelRef = useRef<HTMLDivElement | null>(null);
+  const satLeaderRefs = useRef<(SVGLineElement | null)[]>([]);
+  const satAnchorDotRefs = useRef<(SVGCircleElement | null)[]>([]);
+  const hubLeaderRef = useRef<SVGLineElement | null>(null);
+  const hubAnchorDotRef = useRef<SVGCircleElement | null>(null);
   const sceneRefs = useRef<DynamicSceneRefs | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [internalXray, setInternalXray] = useState(false);
+  const xrayMode = controlledXray ?? internalXray;
+  const toggleXrayMode = () => {
+    const next = !xrayMode;
+    if (onXrayChange) {
+      onXrayChange(next);
+    } else {
+      setInternalXray(next);
+    }
+  };
 
   // Orbit control state kept in refs for zero-rerender 60fps frames
   // Default angle avoids diagonal node alignment behind the central hub
@@ -130,6 +202,7 @@ export function AccessTopology3D({
     isCritical,
     lockdownSimulated,
     isDark,
+    xrayMode,
   });
   useEffect(() => {
     latestPropsRef.current = {
@@ -140,6 +213,7 @@ export function AccessTopology3D({
       isCritical,
       lockdownSimulated,
       isDark,
+      xrayMode,
     };
   }, [
     targets,
@@ -149,6 +223,7 @@ export function AccessTopology3D({
     isCritical,
     lockdownSimulated,
     isDark,
+    xrayMode,
   ]);
 
   // Apply live color, lockdown choreography, and attack chain changes without recreating WebGL
@@ -164,18 +239,31 @@ export function AccessTopology3D({
     const hubBodyHex = isDark ? 0x26262c : 0x1a1a1d;
     const satBodyHex = isDark ? 0x222227 : 0xffffff;
     const edgeHex = isDark ? 0xe5e5ea : 0x18181b;
+    const xrayEdgeHex = isDark ? 0x38bdf8 : 0x0284c7;
     const gridHex = isDark ? 0x3a3a44 : 0x9b998f;
 
-    refs.hubMat.color.setHex(hubBodyHex);
+    refs.xrayMode = xrayMode;
+    refs.xrayGroup.visible = xrayMode;
+    refs.xrayCoreMat.color.setHex(effectiveSafe ? greenHex : accentHex);
+    refs.xrayPathMat.color.setHex(xrayEdgeHex);
+    refs.xraySpinesMat.color.setHex(xrayEdgeHex);
+
+    refs.hubMat.color.setHex(xrayMode ? xrayEdgeHex : hubBodyHex);
+    refs.hubMat.transparent = true;
+    refs.hubMat.opacity = xrayMode ? (isDark ? 0.14 : 0.12) : 1;
+    refs.hubMat.depthWrite = !xrayMode;
     refs.hubCapMat.color.setHex(accentHex);
     refs.hubCapMat.emissive.setHex(accentHex);
     refs.hubCapMat.emissiveIntensity = isDark ? 0.42 : 0.16;
-    refs.hubEdgeMat.color.setHex(edgeHex);
+    refs.hubCapMat.transparent = xrayMode;
+    refs.hubCapMat.opacity = xrayMode ? 0.35 : 1;
+    refs.hubEdgeMat.color.setHex(xrayMode ? xrayEdgeHex : edgeHex);
+    refs.hubEdgeMat.opacity = xrayMode ? 0.96 : 0.85;
     refs.ringMat.color.setHex(accentHex);
     refs.outerRingMat.color.setHex(accentHex);
     refs.outerRingMat.opacity = isDark ? 0.38 : 0.3;
-    refs.gridMat.color.setHex(gridHex);
-    refs.gridMat.opacity = isDark ? 0.3 : 0.24;
+    refs.gridMat.color.setHex(xrayMode ? xrayEdgeHex : gridHex);
+    refs.gridMat.opacity = xrayMode ? (isDark ? 0.34 : 0.28) : isDark ? 0.3 : 0.24;
 
     // Schedule synchronized mechanical-spring ring contraction/expansion
     const targetInner = effectiveSafe ? INNER_RING_LOCKED : INNER_RING_EXPOSED;
@@ -193,7 +281,7 @@ export function AccessTopology3D({
         fromOpacity: refs.ringMat.opacity,
         toOpacity: targetRingOpacity,
         startTime: resolveChoreographyStartTime(transitionEpoch),
-        duration: LOCKDOWN_CHOREOGRAPHY_MS,
+        duration: snapDurationMs ?? LOCKDOWN_CHOREOGRAPHY_MS,
       };
     }
 
@@ -205,12 +293,16 @@ export function AccessTopology3D({
       const exposed = t.exposed && !lockdownSimulated;
       const nodeColor = exposed ? redHex : greenHex;
       refs.baseSatExposed[idx] = exposed;
-      refs.satMats[idx].color.setHex(satBodyHex);
+      refs.satMats[idx].color.setHex(xrayMode ? xrayEdgeHex : satBodyHex);
+      refs.satMats[idx].depthWrite = !xrayMode;
       refs.satCapMats[idx].color.setHex(nodeColor);
       refs.satCapMats[idx].emissive.setHex(nodeColor);
-      refs.satEdgeMats[idx].color.setHex(exposed ? nodeColor : edgeHex);
+      refs.satEdgeMats[idx].color.setHex(
+        xrayMode ? xrayEdgeHex : exposed ? nodeColor : edgeHex
+      );
+      refs.satEdgeMats[idx].opacity = xrayMode ? 0.96 : exposed ? 0.95 : 0.72;
       refs.satHighlightMats[idx].color.setHex(nodeColor);
-      refs.anchorMats[idx].color.setHex(edgeHex);
+      refs.anchorMats[idx].color.setHex(xrayMode ? xrayEdgeHex : edgeHex);
       refs.beamMats[idx].color.setHex(nodeColor);
       refs.beamConduitMats[idx].color.setHex(nodeColor);
     });
@@ -256,10 +348,30 @@ export function AccessTopology3D({
     targets,
     attackChain,
     transitionEpoch,
+    snapDurationMs,
     isCritical,
     lockdownSimulated,
     isDark,
+    xrayMode,
   ]);
+
+  // Synchronize 3-step Prompt Injection Replay orb & perimeter rebound shockwave
+  useEffect(() => {
+    const refs = sceneRefs.current;
+    if (!refs) return;
+    refs.injPhase = injectionPhase;
+    refs.injPhaseStart = performance.now();
+    const c = Array.isArray(attackChain) && attackChain.length >= 2 ? attackChain : [0, 1, 3];
+    refs.injChainIndices = [
+      c[0] ?? 0,
+      c[1] ?? 1,
+      c[2] ?? c[0] ?? 3,
+    ];
+    if (injectionPhase === 0) {
+      refs.injOrb.visible = false;
+      refs.injReboundRing.visible = false;
+    }
+  }, [injectionPhase, injectionReplayEpoch, attackChain]);
 
   // Synchronize cross-highlighted finding nodes into smooth 3D focus/dim targets
   useEffect(() => {
@@ -360,6 +472,8 @@ export function AccessTopology3D({
       color: 0x1a1a1d,
       roughness: 0.35,
       metalness: 0.2,
+      transparent: true,
+      opacity: 1,
     });
     const hubMesh = new THREE.Mesh(hubGeo, hubMat);
     hubGroup.add(hubMesh);
@@ -567,7 +681,7 @@ export function AccessTopology3D({
       beamConduitMats.push(conduitMat);
     });
 
-    // Animated 3D Data Packets (2 per satellite beam)
+    // Animated 3D Data Packets (2 per satellite beam, sharing 1 material per satellite pair)
     const packetGeo = new THREE.SphereGeometry(0.085, 14, 14);
     const packetMeshes: THREE.Mesh[] = [];
     const packetMats: THREE.MeshBasicMaterial[] = [];
@@ -575,23 +689,23 @@ export function AccessTopology3D({
     disposables.push(packetGeo);
 
     SAT_COORDS.forEach((_, targetIdx) => {
+      const sharedSatPacketMat = new THREE.MeshBasicMaterial({
+        color: 0xd93829,
+        transparent: true,
+        opacity: 1,
+      });
+      disposables.push(sharedSatPacketMat);
       for (let j = 0; j < 2; j++) {
-        const pMat = new THREE.MeshBasicMaterial({
-          color: 0xd93829,
-          transparent: true,
-          opacity: 1,
-        });
-        const pMesh = new THREE.Mesh(packetGeo, pMat);
+        const pMesh = new THREE.Mesh(packetGeo, sharedSatPacketMat);
         scene.add(pMesh);
         packetMeshes.push(pMesh);
-        packetMats.push(pMat);
+        packetMats.push(sharedSatPacketMat);
         packetStates.push({
           targetIdx,
           phase: j * 0.5 + targetIdx * 0.17,
           speed: 0.42 + (targetIdx % 2) * 0.08,
           exposed: true,
         });
-        disposables.push(pMat);
       }
     });
 
@@ -618,7 +732,105 @@ export function AccessTopology3D({
     const chainPulse = new THREE.Mesh(chainPulseGeo, chainPulseMat);
     chainPulse.visible = false;
     scene.add(chainPulse);
-    disposables.push(chainMat, chainPulseGeo, chainPulseMat);
+
+    // 1-Click Prompt Injection Replay Orb + Perimeter Rebound Shockwave
+    const injOrbGeo = new THREE.SphereGeometry(0.165, 20, 20);
+    const injOrbMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 1,
+    });
+    const injOrb = new THREE.Mesh(injOrbGeo, injOrbMat);
+    injOrb.visible = false;
+    scene.add(injOrb);
+
+    const injReboundGeo = new THREE.RingGeometry(1.18, 1.34, 48);
+    const injReboundMat = new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+    });
+    const injReboundRing = new THREE.Mesh(injReboundGeo, injReboundMat);
+    injReboundRing.rotation.x = -Math.PI / 2;
+    injReboundRing.position.y = 0.08;
+    injReboundRing.visible = false;
+    scene.add(injReboundRing);
+
+    // X-RAY Architectural CAD Internal Token TTL Core & Privilege Routing Lattice
+    const xrayGroup = new THREE.Group();
+    xrayGroup.visible = false;
+
+    const xrayCoreGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const xrayCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xd93829,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const xrayHubCore = new THREE.Mesh(xrayCoreGeo, xrayCoreMat);
+    xrayHubCore.position.set(0, 0.32, 0);
+    xrayGroup.add(xrayHubCore);
+
+    const xraySpinesVerts: number[] = [
+      // Vertical TTL spine through central hub to floor datum
+      0, FLOOR_Y, 0, 0, 0.92, 0,
+      // Horizontal internal cross-axes inside hub
+      -0.55, 0.32, 0, 0.55, 0.32, 0,
+      0, 0.32, -0.55, 0, 0.32, 0.55,
+    ];
+    const xrayPathVerts: number[] = [];
+    const satInnerCoreGeo = new THREE.OctahedronGeometry(0.16, 0);
+    SAT_COORDS.forEach(([x, y, z]) => {
+      const innerNode = new THREE.Mesh(satInnerCoreGeo, xrayCoreMat);
+      innerNode.position.set(x, y, z);
+      xrayGroup.add(innerNode);
+      // Direct internal privilege routing conduit from hub core to satellite internal core
+      xrayPathVerts.push(0, 0.32, 0, x, y, z);
+      // Internal vertical TTL drop bus inside each satellite
+      xraySpinesVerts.push(x, FLOOR_Y, z, x, y + 0.34, z);
+    });
+    const xraySpinesGeo = new THREE.BufferGeometry();
+    xraySpinesGeo.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(xraySpinesVerts, 3)
+    );
+    const xraySpinesMat = new THREE.LineBasicMaterial({
+      color: 0x0369a1,
+      transparent: true,
+      opacity: 0.72,
+    });
+    xrayGroup.add(new THREE.LineSegments(xraySpinesGeo, xraySpinesMat));
+
+    const xrayPathGeo = new THREE.BufferGeometry();
+    xrayPathGeo.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(xrayPathVerts, 3)
+    );
+    const xrayPathMat = new THREE.LineBasicMaterial({
+      color: 0x0369a1,
+      transparent: true,
+      opacity: 0.85,
+    });
+    xrayGroup.add(new THREE.LineSegments(xrayPathGeo, xrayPathMat));
+    scene.add(xrayGroup);
+
+    disposables.push(
+      chainMat,
+      chainPulseGeo,
+      chainPulseMat,
+      injOrbGeo,
+      injOrbMat,
+      injReboundGeo,
+      injReboundMat,
+      xrayCoreGeo,
+      xrayCoreMat,
+      satInnerCoreGeo,
+      xraySpinesGeo,
+      xraySpinesMat,
+      xrayPathGeo,
+      xrayPathMat
+    );
 
     // Apply initial props immediately before first frame
     const initProps = latestPropsRef.current;
@@ -668,6 +880,13 @@ export function AccessTopology3D({
       chainPulse,
       chainPulseMat,
       chainPoints: [],
+      injOrb,
+      injOrbMat,
+      injReboundRing,
+      injReboundMat,
+      injPhase: 0,
+      injPhaseStart: initNow,
+      injChainIndices: [0, 1, 3],
       ringAnim: {
         fromInner: initInnerScale,
         toInner: initInnerScale,
@@ -694,6 +913,12 @@ export function AccessTopology3D({
       baseHubColor: 0xd93829,
       effectiveSafe: initEffectiveSafe,
       isDark: initProps.isDark,
+      xrayMode: initProps.xrayMode,
+      xrayGroup,
+      xrayHubCore,
+      xrayCoreMat,
+      xrayPathMat,
+      xraySpinesMat,
     };
 
     // Hydrate initial colors & geometries
@@ -766,33 +991,36 @@ export function AccessTopology3D({
       }
     }
 
-    // ResizeObserver for crisp responsive sizing
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost, false);
+
     let width = Math.max(container.clientWidth, 240);
     let height = Math.max(container.clientHeight, 240);
-    const updateSize = () => {
+    const applySize = () => {
       width = Math.max(container.clientWidth, 1);
       height = Math.max(container.clientHeight, 1);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
     };
-    updateSize();
+    applySize();
 
-    const resizeObserver = new ResizeObserver(updateSize);
-    resizeObserver.observe(container);
-
-    // Reusable vectors for projecting 3D positions into 2D pill coordinates
+    // Reusable scratch vectors (zero per-frame allocations)
     const projVec = new THREE.Vector3();
     const hubStart = new THREE.Vector3(0, 0.3, 0);
     const satEnd = new THREE.Vector3();
-    let rafId = 0;
-    let lastTime = performance.now();
+    const injHubPos = new THREE.Vector3(0, 0.72, 0);
+    const injIngressOrigin = new THREE.Vector3();
+    const injPerimeterPoint = new THREE.Vector3();
+    const injTargetPos = new THREE.Vector3();
+    const injEgressPos = new THREE.Vector3();
+    const injDeflectDest = new THREE.Vector3();
     let elapsed = 0;
 
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
-      lastTime = now;
+    const renderFrame = (now: number, dt: number) => {
       const orb = orbitRef.current;
 
       if (!reduceMotion) {
@@ -822,9 +1050,17 @@ export function AccessTopology3D({
         hubGroup.position.y = 0.32 + Math.sin(elapsed * 1.9) * 0.07;
         hubGroup.rotation.y = Math.sin(elapsed * 0.45) * 0.12;
         outerRingMesh.rotation.y = -elapsed * 0.35;
+        if (sceneRefs.current?.xrayHubCore) {
+          sceneRefs.current.xrayHubCore.position.y = hubGroup.position.y;
+          sceneRefs.current.xrayHubCore.rotation.y = elapsed * 0.65;
+        }
       } else {
         hubGroup.position.y = 0.32;
         hubGroup.rotation.y = 0;
+        if (sceneRefs.current?.xrayHubCore) {
+          sceneRefs.current.xrayHubCore.position.y = 0.32;
+          sceneRefs.current.xrayHubCore.rotation.y = 0;
+        }
       }
 
       const refs = sceneRefs.current;
@@ -865,10 +1101,15 @@ export function AccessTopology3D({
           refs.satGroups[i].scale.set(satScale, satScale, satScale);
           refs.satGroups[i].position.set(bx, by + satLift, bz);
 
-          // Opacity & emissive emphasis vs. subtle dimming
-          const bodyOpacity = 1 - dimF * 0.68;
+          // Opacity & emissive emphasis vs. subtle dimming (preserving CAD translucency in X-RAY mode)
+          const xrayShellOpacity = refs.isDark ? 0.14 : 0.12;
+          const bodyOpacity = refs.xrayMode
+            ? Math.max(0.05, xrayShellOpacity * (1 - dimF * 0.5))
+            : 1 - dimF * 0.68;
           refs.satMats[i].opacity = bodyOpacity;
-          refs.satCapMats[i].opacity = 1 - dimF * 0.65;
+          refs.satCapMats[i].opacity = refs.xrayMode
+            ? 0.42 * (1 - dimF * 0.5)
+            : 1 - dimF * 0.65;
           const baseEmissive = refs.isDark ? 0.38 : 0.14;
           const peakEmissive = refs.isDark ? 0.92 : 0.52;
           refs.satCapMats[i].emissiveIntensity =
@@ -940,6 +1181,72 @@ export function AccessTopology3D({
           mesh.position.y += Math.sin(ps.phase * Math.PI) * 0.14;
         }
 
+        // Advance 1-Click 3-Step Prompt Injection Replay Orb & Perimeter Rebound
+        if (refs.injPhase > 0) {
+          if (reduceMotion) {
+            refs.injOrb.visible = false;
+            refs.injReboundRing.visible = false;
+          } else {
+            const pT = Math.min(1, Math.max(0, (now - refs.injPhaseStart) / 1050));
+            const easeP = easeMechanicalSpring(pT);
+            const [i0, i1, i2] = refs.injChainIndices;
+            const n0 = SAT_COORDS[i0] ?? SAT_COORDS[0];
+            const n1 = SAT_COORDS[i1] ?? SAT_COORDS[1];
+            const n2 = SAT_COORDS[i2] ?? SAT_COORDS[3];
+            injIngressOrigin.set(n0[0] * 1.45, n0[1] + 0.65, n0[2] * 1.45);
+            injPerimeterPoint.set(n0[0] * 0.62, 0.56, n0[2] * 0.62);
+            injTargetPos.set(n1[0], n1[1] + 0.48, n1[2]);
+            injEgressPos.set(n2[0], n2[1] + 0.52, n2[2]);
+
+            refs.injOrb.visible = true;
+            if (refs.injPhase === 1) {
+              // Step 1: Untrusted input arrives toward hub (or hits perimeter if locked)
+              const dest = refs.effectiveSafe ? injPerimeterPoint : injHubPos;
+              refs.injOrb.position.lerpVectors(injIngressOrigin, dest, easeP);
+              refs.injOrb.position.y += Math.sin(easeP * Math.PI) * 0.28;
+              refs.injOrbMat.color.setHex(0xf59e0b);
+              refs.injOrb.scale.setScalar(1.0 + Math.sin(pT * Math.PI) * 0.25);
+              refs.injReboundRing.visible = false;
+            } else if (refs.injPhase === 2) {
+              if (refs.effectiveSafe) {
+                // Locked down: orb rebounds sharply outward off green containment ring!
+                injDeflectDest.set(n0[0] * 1.7, n0[1] + 1.15, n0[2] * 1.7);
+                refs.injOrb.position.lerpVectors(injPerimeterPoint, injDeflectDest, easeP);
+                refs.injOrbMat.color.setHex(0x22c55e);
+                refs.injOrbMat.opacity = 1 - pT * 0.65;
+                refs.injReboundRing.visible = true;
+                const s = 0.72 + easeP * 0.9;
+                refs.injReboundRing.scale.set(s, s, 1);
+                refs.injReboundMat.opacity = (1 - pT) * 0.85;
+              } else {
+                // Unlocked: agent escalates from hub to privileged scope node
+                refs.injOrb.position.lerpVectors(injHubPos, injTargetPos, easeP);
+                refs.injOrb.position.y += Math.sin(easeP * Math.PI) * 0.3;
+                refs.injOrbMat.color.setHex(0xdc2626);
+                refs.injOrbMat.opacity = 1;
+                refs.injOrb.scale.setScalar(1.15 + Math.sin(pT * Math.PI) * 0.3);
+                refs.injReboundRing.visible = false;
+              }
+            } else if (refs.injPhase === 3) {
+              if (refs.effectiveSafe) {
+                refs.injOrb.visible = false;
+                refs.injReboundRing.visible = true;
+                const pulseS = 0.76 + Math.sin(elapsed * 5.0) * 0.06;
+                refs.injReboundRing.scale.set(pulseS, pulseS, 1);
+                refs.injReboundMat.opacity = 0.52;
+              } else {
+                // Unlocked: exfiltrates to External Webhook / Tier-0 target
+                refs.injOrb.position.lerpVectors(injTargetPos, injEgressPos, easeP);
+                refs.injOrb.position.y += Math.sin(easeP * Math.PI) * 0.34;
+                refs.injOrbMat.color.setHex(0xef4444);
+                refs.injOrbMat.opacity = 1;
+                refs.injOrb.scale.setScalar(1.25 + Math.sin(elapsed * 12) * 0.14);
+                refs.injReboundRing.visible = false;
+              }
+            }
+          }
+        }
+
         // Advance luminous multi-hop attack chain marker
         const cPts = refs.chainPoints;
         if (refs.chainPulse.visible && cPts.length >= 2) {
@@ -963,55 +1270,100 @@ export function AccessTopology3D({
 
       renderer.render(scene, camera);
 
-      // Project 3D anchors to 2D pill HTML overlay refs (zero React re-renders!)
+      // Project 3D anchors to 2D pill HTML overlay refs & SVG CAD leader lines (zero React re-renders!)
       const fallbackPadX = width < 420 ? 54 : 62;
-      const padTop = 34;
-      const padBottom = 10;
+      const padTop = 36;
+      const padBottom = 30;
       SAT_COORDS.forEach(([x, y, z], idx) => {
         const el = labelRefs.current[idx];
         if (!el) return;
         const focusVal = sceneRefs.current?.nodeFocus[idx]?.current ?? 0;
         const lift = Math.max(0, focusVal) * 0.16;
-        projVec.set(x, y + 0.54 + lift, z).project(camera);
+
+        // Anchor right on top of the satellite cap
+        projVec.set(x, y + 0.14 + lift, z).project(camera);
+        const ax = (projVec.x * 0.5 + 0.5) * width;
+        const ay = (-projVec.y * 0.5 + 0.5) * height;
+
+        // Elevated callout tag coordinate
+        projVec.set(x, y + 0.58 + lift, z).project(camera);
         const rawPx = (projVec.x * 0.5 + 0.5) * width;
         const rawPy = (-projVec.y * 0.5 + 0.5) * height;
         const padX =
           el.offsetWidth > 0
-            ? Math.min(el.offsetWidth / 2 + 8, width / 2 - 4)
+            ? Math.min(el.offsetWidth / 2 + 10, width / 2 - 6)
             : fallbackPadX;
         const px = Math.max(padX, Math.min(width - padX, rawPx));
-        const minTop = px + padX > width - 126 ? 62 : padTop;
+        const minTop = px + padX > width - 196 ? 64 : padTop;
         const py = Math.max(minTop, Math.min(height - padBottom, rawPy));
         el.style.transform = `translate(-50%, -100%) translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
         const zBoost = focusVal > 0.1 ? 30 : 0;
         el.style.zIndex = String(Math.round((1 - projVec.z) * 100) + zBoost);
+
+        const lineEl = satLeaderRefs.current[idx];
+        if (lineEl) {
+          lineEl.setAttribute("x1", ax.toFixed(1));
+          lineEl.setAttribute("y1", ay.toFixed(1));
+          lineEl.setAttribute("x2", px.toFixed(1));
+          lineEl.setAttribute("y2", py.toFixed(1));
+        }
+        const dotEl = satAnchorDotRefs.current[idx];
+        if (dotEl) {
+          dotEl.setAttribute("cx", ax.toFixed(1));
+          dotEl.setAttribute("cy", ay.toFixed(1));
+        }
       });
 
       const hEl = hubLabelRef.current;
       if (hEl) {
-        projVec.set(0, hubGroup.position.y + 0.72, 0).project(camera);
+        projVec.set(0, hubGroup.position.y + 0.34, 0).project(camera);
+        const hax = (projVec.x * 0.5 + 0.5) * width;
+        const hay = (-projVec.y * 0.5 + 0.5) * height;
+
+        projVec.set(0, hubGroup.position.y + 0.76, 0).project(camera);
         const rawHx = (projVec.x * 0.5 + 0.5) * width;
         const rawHy = (-projVec.y * 0.5 + 0.5) * height;
         const hPadX =
           hEl.offsetWidth > 0
-            ? Math.min(hEl.offsetWidth / 2 + 8, width / 2 - 4)
+            ? Math.min(hEl.offsetWidth / 2 + 10, width / 2 - 6)
             : 46;
         const hx = Math.max(hPadX, Math.min(width - hPadX, rawHx));
         const hy = Math.max(padTop, Math.min(height - padBottom, rawHy));
         hEl.style.transform = `translate(-50%, -100%) translate3d(${hx.toFixed(1)}px, ${hy.toFixed(1)}px, 0)`;
         hEl.style.zIndex = String(Math.round((1 - projVec.z) * 100) + 5);
+
+        if (hubLeaderRef.current) {
+          hubLeaderRef.current.setAttribute("x1", hax.toFixed(1));
+          hubLeaderRef.current.setAttribute("y1", hay.toFixed(1));
+          hubLeaderRef.current.setAttribute("x2", hx.toFixed(1));
+          hubLeaderRef.current.setAttribute("y2", hy.toFixed(1));
+        }
+        if (hubAnchorDotRef.current) {
+          hubAnchorDotRef.current.setAttribute("cx", hax.toFixed(1));
+          hubAnchorDotRef.current.setAttribute("cy", hay.toFixed(1));
+        }
       }
     };
 
-    rafId = requestAnimationFrame(animate);
+    const resizeObserver = new ResizeObserver(() => {
+      applySize();
+      renderFrame(performance.now(), 0);
+    });
+    resizeObserver.observe(container);
+
+    renderFrame(performance.now(), 0);
+    const loop = createVisibilityAwareLoop(container, renderFrame);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      loop.dispose();
       resizeObserver.disconnect();
       motionQuery.removeEventListener("change", onMotionChange);
-      disposables.forEach((d) => d.dispose());
-      chainLine.geometry.dispose();
-      renderer.dispose();
+      renderer.domElement.removeEventListener(
+        "webglcontextlost",
+        onContextLost,
+        false
+      );
+      disposeThreeResources(scene, renderer, disposables);
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -1062,7 +1414,7 @@ export function AccessTopology3D({
   // Fallback architectural SVG if WebGL context is unavailable
   if (webglFailed) {
     return (
-      <div className="flex h-[260px] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--surface-recessed)] p-4 text-center font-mono text-xs text-[var(--ink-secondary)]">
+      <div className="flex h-[340px] min-h-[340px] w-full items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--surface-recessed)] p-4 text-center font-mono text-xs text-[var(--ink-secondary)]">
         3D view unavailable ·{" "}
         {targets.filter((t) => t.exposed && !lockdownSimulated).length} of 4 exposed
       </div>
@@ -1075,7 +1427,8 @@ export function AccessTopology3D({
 
   return (
     <div
-      className="floating-plinth relative h-[300px] w-full cursor-grab select-none active:cursor-grabbing"
+      data-xray={xrayMode ? "true" : "false"}
+      className="floating-plinth glassbox-chamber-viewport relative h-[340px] min-h-[340px] w-full cursor-grab select-none active:cursor-grabbing"
       style={{ touchAction: "none" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -1097,19 +1450,56 @@ export function AccessTopology3D({
         className="absolute inset-0 overflow-hidden rounded-[17px]"
       />
 
+      {/* Architectural CAD Callout Leader Lines (Optical Blueprint Cyan in X-RAY mode) */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[10] h-full w-full overflow-hidden rounded-[17px]"
+      >
+        <line
+          ref={hubLeaderRef}
+          stroke={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+          strokeWidth={xrayMode ? 1.25 : 0.9}
+          strokeDasharray={xrayMode ? "3 2" : "2 2"}
+        />
+        <circle
+          ref={hubAnchorDotRef}
+          r={xrayMode ? 2.4 : 1.8}
+          fill={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+        />
+        {targets.map((t, idx) => (
+          <g key={`leader-${t.short}-${idx}`}>
+            <line
+              ref={(el) => {
+                satLeaderRefs.current[idx] = el;
+              }}
+              stroke={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+              strokeWidth={xrayMode ? 1.25 : 0.9}
+              strokeDasharray={xrayMode ? "3 2" : "2 2"}
+            />
+            <circle
+              ref={(el) => {
+                satAnchorDotRefs.current[idx] = el;
+              }}
+              r={xrayMode ? 2.3 : 1.8}
+              fill={xrayMode ? "var(--xray-accent)" : "var(--cad-leader-idle)"}
+            />
+          </g>
+        ))}
+      </svg>
+
       {/* Projected Architectural Callout Tags (11px Geist Mono, 4px radius, WCAG AA) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[17px]">
         {/* Central AI Agent Hub Callout */}
         <div
           ref={hubLabelRef}
-          className="arch-callout absolute top-0 left-0 whitespace-nowrap font-bold uppercase will-change-transform"
+          className="arch-callout absolute top-0 left-0 max-w-[144px] truncate whitespace-nowrap font-bold uppercase will-change-transform sm:max-w-none"
           style={{
             backgroundColor: "var(--ink)",
             color: "var(--surface)",
-            borderColor: "var(--ink)",
+            borderColor: xrayMode ? "var(--xray-accent)" : "var(--ink)",
           }}
         >
-          AI AGENT
+          {hubLabel || "AI AGENT"}
         </div>
 
         {/* 4 Satellite Node Callouts */}
@@ -1127,7 +1517,7 @@ export function AccessTopology3D({
               className="absolute top-0 left-0 will-change-transform"
             >
               <div
-                className="arch-callout mechanical-spring flex items-center gap-1.5 whitespace-nowrap font-medium transition-all duration-[260ms]"
+                className="arch-callout mechanical-spring flex max-w-[136px] items-center gap-1.5 whitespace-nowrap font-medium transition-all duration-[260ms] sm:max-w-none"
                 style={{
                   backgroundColor: isNodeActive
                     ? "var(--ink)"
@@ -1135,9 +1525,11 @@ export function AccessTopology3D({
                   color: isNodeActive ? "var(--surface)" : "var(--ink)",
                   borderColor: isNodeActive
                     ? dotColor
-                    : exposed
-                      ? "var(--signal-red-border)"
-                      : "var(--hairline-strong)",
+                    : xrayMode
+                      ? "var(--xray-border-active)"
+                      : exposed
+                        ? "var(--signal-red-border)"
+                        : "var(--hairline-strong)",
                   opacity: isNodeDimmed ? 0.36 : 1,
                   transform: isNodeActive
                     ? "scale(1.06)"
@@ -1153,33 +1545,25 @@ export function AccessTopology3D({
                   className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
                   style={{ backgroundColor: dotColor }}
                 />
-                <span>{t.short}</span>
+                <span className="truncate">{t.short}</span>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Frosted-Glass Corner Overlay Control (backdrop-blur-md + WCAG AA contrast) */}
-      <div
-        data-active={isDragging ? "true" : "false"}
-        className="frosted-control-pill pointer-events-none absolute top-2.5 right-2.5 z-[150] inline-flex items-center gap-1.5 backdrop-blur-md"
-      >
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 rounded-full"
-          style={{
-            backgroundColor: isDragging
-              ? "var(--signal-green)"
-              : "var(--ink-secondary)",
-          }}
-        />
-        <span>DRAG TO ORBIT</span>
-      </div>
+      {/* Architectural CAD + Crosshairs & Blueprint Coordinate Stamps */}
+      <GlassboxViewportOverlay
+        figureStamp="FIG 01 · TOPOLOGY"
+        scaleStamp="CAD-VIEW // 1:1"
+        xrayMode={xrayMode}
+        offsetTopLeft={Boolean(discoverySource)}
+        hideBottomRight={Boolean(injectionBanner)}
+      />
 
-      {/* Active Finding Telemetry Pill (shown when hovering/focusing a finding in the audit list) */}
-      {hasHighlight && activeFindingLabel && (
-        <div className="frosted-control-pill pointer-events-none absolute bottom-2.5 left-2.5 z-[150] inline-flex max-w-[82%] items-center gap-1.5 truncate backdrop-blur-md">
+      {/* Frosted-Glass Discovery Connector Pill (top-left, guaranteed clearance from X-RAY + Orbit cluster) */}
+      {discoverySource && (
+        <div className="frosted-control-pill pointer-events-none absolute top-2.5 left-2.5 z-[150] inline-flex max-w-[calc(100%-156px)] items-center gap-1.5 truncate backdrop-blur-md sm:max-w-[calc(100%-210px)]">
           <span
             aria-hidden="true"
             className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -1190,9 +1574,90 @@ export function AccessTopology3D({
                   : "var(--signal-green)",
             }}
           />
-          <span className="truncate">FOCUS · {activeFindingLabel}</span>
+          <span className="truncate">{discoverySource}</span>
         </div>
+      )}
+
+      {/* Sleek X-RAY CAD Wireframe Toggle + DRAG TO ORBIT Control Cluster */}
+      <StageOrbitXRayControls
+        xrayMode={xrayMode}
+        onToggleXRay={toggleXrayMode}
+        isDragging={isDragging}
+        figureLabel="FIG 1 Access Topology"
+      />
+
+      {/* Prompt Injection Replay Telemetry Banner OR CAD X-RAY Readout OR Active Finding Pill */}
+      {injectionBanner ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-[160] flex justify-center"
+        >
+          <div
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.04em] shadow-md backdrop-blur-md"
+            style={
+              injectionBanner.tone === "safe"
+                ? {
+                    backgroundColor: "#15803d",
+                    borderColor: "rgba(187, 247, 208, 0.7)",
+                    color: "#ffffff",
+                    boxShadow: "0 0 18px rgba(22, 163, 74, 0.48)",
+                  }
+                : injectionBanner.tone === "danger"
+                  ? {
+                      backgroundColor: "#dc2626",
+                      borderColor: "rgba(254, 202, 202, 0.7)",
+                      color: "#ffffff",
+                      boxShadow: "0 0 18px rgba(220, 38, 38, 0.48)",
+                    }
+                  : {
+                      backgroundColor: "#b45309",
+                      borderColor: "rgba(253, 230, 138, 0.7)",
+                      color: "#ffffff",
+                      boxShadow: "0 0 16px rgba(217, 119, 6, 0.42)",
+                    }
+            }
+          >
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                injectionBanner.tone === "safe"
+                  ? "bg-[#bbf7d0]"
+                  : "bg-white"
+              }`}
+            />
+            <span className="truncate">{injectionBanner.text}</span>
+          </div>
+        </div>
+      ) : xrayMode ? (
+        <XRayTelemetryChip
+          ttlText={ttlTelemetry || (lockdownSimulated ? "TTL 60m OIDC" : "TTL STATIC")}
+          pathText={
+            privilegePathTelemetry ||
+            (lockdownSimulated
+              ? "AUDIENCE-BOUND · 0 EXPOSED"
+              : `${targets.filter((t) => t.exposed).length} PRIVILEGE PATHS OPEN`)
+          }
+          isSafe={!isCritical || lockdownSimulated}
+        />
+      ) : (
+        hasHighlight &&
+        activeFindingLabel && (
+          <div className="frosted-control-pill pointer-events-none absolute bottom-2.5 left-2.5 z-[150] inline-flex max-w-[82%] items-center gap-1.5 truncate backdrop-blur-md">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor:
+                  isCritical && !lockdownSimulated
+                    ? "var(--signal-red)"
+                    : "var(--signal-green)",
+              }}
+            />
+            <span className="truncate">FOCUS · {activeFindingLabel}</span>
+          </div>
+        )
       )}
     </div>
   );
-}
+});
